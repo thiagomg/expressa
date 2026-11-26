@@ -111,8 +111,10 @@ install -m0644 "$SRC/aula/ui/res/styles/expressa-aula.xml" \
 install -m0644 "$SRC/aula/ui/res/styles/expressa-aula-dark.xml" \
     "$ROOT/usr/share/gtksourceview-5/styles/expressa-aula-dark.xml"
 
-install -m0644 "$SRC/packaging/deb/expressa-aula.desktop" \
-    "$ROOT/usr/share/applications/expressa-aula.desktop"
+# GTK's application ID is also its Wayland app_id and default window icon.
+# Keep the desktop filename and icon name aligned so Plasma can match it.
+install -m0644 "$SRC/packaging/deb/dev.expressa.aula.desktop" \
+    "$ROOT/usr/share/applications/dev.expressa.aula.desktop"
 install -m0644 "$SRC/packaging/deb/expressa.desktop" \
     "$ROOT/usr/share/applications/expressa.desktop"
 install -m0644 "$SRC/packaging/deb/expressa-tutorial.desktop" \
@@ -123,6 +125,8 @@ install -m0644 "$SRC/packaging/deb/expressa.xml" \
     "$ROOT/usr/share/mime/packages/expressa.xml"
 install -m0644 "$SRC/res/expressa-2.png" \
     "$ROOT/usr/share/icons/hicolor/256x256/apps/expressa.png"
+install -m0644 "$SRC/res/expressa-2.png" \
+    "$ROOT/usr/share/icons/hicolor/256x256/apps/dev.expressa.aula.png"
 install -m0644 "$SRC/res/expressa-2.png" \
     "$ROOT/usr/share/pixmaps/expressa.png"
 
