@@ -273,28 +273,71 @@ impl FontCss {
     }
 }
 
-/// App-wide light/dark chrome. Does not touch `gtk-theme-name` or
-/// `gtk-application-prefer-dark-theme`: on Yaru those reload a missing
-/// `gtk-dark.css` gresource and leave the window unstyled, while only the
-/// GtkSourceView scheme would change.
-pub struct ThemeCss(gtk::CssProvider);
+/// A complete GTK base theme plus Aula's colors. Recoloring the desktop's
+/// theme alone leaves light-only widget details in dark mode (and vice versa).
+/// Load GTK's bundled Adwaita variant directly instead of changing settings:
+/// this also avoids broken external dark-theme resources, notably on Yaru.
+pub struct ThemeCss {
+    base: gtk::CssProvider,
+    colors: gtk::CssProvider,
+    display: Option<gtk::gdk::Display>,
+}
 
 impl ThemeCss {
     pub fn install() -> Self {
-        let css = gtk::CssProvider::new();
-        if let Some(display) = gtk::gdk::Display::default() {
+        let base = gtk::CssProvider::new();
+        let colors = gtk::CssProvider::new();
+        let display = gtk::gdk::Display::default();
+        if let Some(display) = &display {
             gtk::style_context_add_provider_for_display(
-                &display,
-                &css,
+                display,
+                &base,
+                // Override both theme- and settings-level desktop styles.
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION - 1,
+            );
+            gtk::style_context_add_provider_for_display(
+                display,
+                &colors,
                 gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
         }
-        Self(css)
+        Self {
+            base,
+            colors,
+            display,
+        }
     }
 
     pub fn apply(&self, dark: bool) {
-        self.0
+        // Available with GTK 4.10, the oldest version supported by Aula.
+        self.base.load_named("Adwaita", dark.then_some("dark"));
+        self.colors
             .load_from_data(if dark { DARK_CSS } else { LIGHT_CSS });
+        set_provider_color_scheme(&self.base, dark);
+        set_provider_color_scheme(&self.colors, dark);
+    }
+}
+
+fn set_provider_color_scheme(provider: &gtk::CssProvider, dark: bool) {
+    use gtk::glib::prelude::*;
+    // GTK 4.20+ also uses this preference for CSS media queries, even when a
+    // named variant was loaded. Discover it at runtime to retain GTK 4.10 support.
+    if let Some(property) = provider.find_property("prefers-color-scheme") {
+        let enum_class = gtk::glib::EnumClass::with_type(property.value_type())
+            .expect("CSS color scheme is an enum");
+        let value = enum_class
+            .to_value_by_nick(if dark { "dark" } else { "light" })
+            .expect("GTK provides dark and light color schemes");
+        provider.set_property_from_value("prefers-color-scheme", &value);
+    }
+}
+
+impl Drop for ThemeCss {
+    fn drop(&mut self) {
+        if let Some(display) = &self.display {
+            gtk::style_context_remove_provider_for_display(display, &self.colors);
+            gtk::style_context_remove_provider_for_display(display, &self.base);
+        }
     }
 }
 
@@ -563,6 +606,65 @@ selection { background-color: @aula_sel; color: #ffffff; }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn app_theme_controls_unstyled_widgets_over_light_and_dark_desktop_themes() {
+        crate::gtk_test::run(|| {
+            use gtk::prelude::*;
+            let display = gtk::gdk::Display::default().unwrap();
+            let desktop = gtk::CssProvider::new();
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &desktop,
+                // Override the real session's settings provider so both
+                // simulated desktop variants are actually exercised.
+                gtk::STYLE_PROVIDER_PRIORITY_SETTINGS + 1,
+            );
+            let theme = ThemeCss::install();
+            let errors = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            for provider in [&theme.base, &theme.colors] {
+                let errors = errors.clone();
+                provider.connect_parsing_error(move |_, _, error| {
+                    errors.borrow_mut().push(error.to_string());
+                });
+            }
+            let settings = gtk::Settings::default().unwrap();
+            let original_theme = settings.gtk_theme_name();
+            let original_dark = settings.is_gtk_application_prefer_dark_theme();
+            for desktop_dark in [false, true] {
+                desktop.load_named("Adwaita", desktop_dark.then_some("dark"));
+                set_provider_color_scheme(&desktop, desktop_dark);
+                for app_dark in [true, false, true] {
+                    theme.apply(app_dark);
+                    let check = gtk::CheckButton::with_label("Check button");
+                    let window = gtk::Window::new();
+                    window.set_child(Some(&check));
+                    // Aula's color overrides do not define this color. It must
+                    // come from the selected GTK base, not the desktop variant.
+                    let background = check
+                        .style_context()
+                        .lookup_color("insensitive_bg_color")
+                        .unwrap();
+                    let brightness =
+                        (background.red() + background.green() + background.blue()) / 3.0;
+                    assert_eq!(
+                        brightness < 0.5,
+                        app_dark,
+                        "desktop dark={desktop_dark}, app dark={app_dark}: {background}"
+                    );
+                    window.destroy();
+                }
+            }
+            assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
+            assert_eq!(settings.gtk_theme_name(), original_theme);
+            assert_eq!(
+                settings.is_gtk_application_prefer_dark_theme(),
+                original_dark
+            );
+            drop(theme);
+            gtk::style_context_remove_provider_for_display(&display, &desktop);
+        });
+    }
 
     #[test]
     fn panel_visibility_round_trips_and_old_preferences_keep_panels_visible() {

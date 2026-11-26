@@ -53,6 +53,8 @@ Nessas máquinas a Aula escolhe sozinha o desenho em software do GTK (`GSK_RENDE
 
 A análise do texto usa um worker só em dual-core, para o editor continuar desenhando enquanto o arquivo é verificado.
 
+O tema claro ou escuro escolhido na Aula usa uma base GTK completa na mesma variante, além das cores do editor. A aparência fica independente do modo claro ou escuro do desktop, inclusive no KDE e no GNOME. A seleção afeta somente a Aula; não altera o tema dos outros aplicativos.
+
 ## Operações e responsividade
 
 Abrir, salvar, listar arquivos e analisar a sintaxe usam trabalho em segundo plano. **Operações**, na barra inferior, mostra o que está em andamento e permite cancelar leituras, conexões e a preparação de uma execução. A edição continua disponível enquanto você aguarda.
