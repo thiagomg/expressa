@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod code_view;
 mod markdown;
 
 use std::cell::{Cell, RefCell};
@@ -16,11 +17,28 @@ use gtk::{
     Orientation, Paned, PolicyType, ScrolledWindow, SelectionMode, TextBuffer, TextTag, TextView,
 };
 
+use code_view::{CODE_BLOCK_TAG, CodeView};
 use markdown::{Block, Inline};
 
 const APP_ID: &str = "dev.expressa.tutorial";
-const BASICO: &str = include_str!("../../../docs/tutoriais/basico.md");
-const AVANCADO: &str = include_str!("../../../docs/tutoriais/avancado.md");
+const LIVROS: [(&str, &str, &str); 3] = [
+    (
+        "Básico",
+        "basico.md",
+        include_str!("../../../docs/tutoriais/basico.md"),
+    ),
+    (
+        "Avançado",
+        "avancado.md",
+        include_str!("../../../docs/tutoriais/avancado.md"),
+    ),
+    (
+        "Manual",
+        "../manual.md",
+        include_str!("../../../docs/manual.md"),
+    ),
+];
+const PAGINA_MANUAL: usize = 2;
 
 fn main() {
     let app = Application::builder()
@@ -35,15 +53,10 @@ fn build_ui(app: &Application) {
     install_css();
     let win = ApplicationWindow::builder()
         .application(app)
-        .title("Tutoriais — Expressa")
+        .title("Tutoriais e manual — Expressa")
         .default_width(960)
         .default_height(640)
         .build();
-
-    let books = [
-        ("Básico", load_text("basico.md", BASICO)),
-        ("Avançado", load_text("avancado.md", AVANCADO)),
-    ];
 
     let outer = GtkBox::new(Orientation::Vertical, 0);
     outer.set_hexpand(true);
@@ -52,24 +65,40 @@ fn build_ui(app: &Application) {
     tabs.set_hexpand(true);
     tabs.set_vexpand(true);
     let tutorial = tutorial_dir();
-    let abrir: Rc<dyn Fn(&str, &gtk::Widget)> = {
-        let tabs = tabs.clone();
-        Rc::new(move |href, widget| abrir_link(href, &tabs, tutorial.as_deref(), widget))
-    };
-    for (title, src) in books {
-        let page = book_page(&src, Rc::clone(&abrir));
+    let navegacao = Rc::new(RefCell::new(Vec::new()));
+    for (origem, (title, path, embedded)) in LIVROS.into_iter().enumerate() {
+        let src = load_text(tutorial.as_deref(), path, embedded);
+        let abrir = {
+            let tabs = tabs.downgrade();
+            let tutorial = tutorial.clone();
+            let navegacao = Rc::clone(&navegacao);
+            Rc::new(move |href: &str, widget: &gtk::Widget| {
+                if let Some(tabs) = tabs.upgrade() {
+                    abrir_link(
+                        href,
+                        origem,
+                        &tabs,
+                        &navegacao.borrow(),
+                        tutorial.as_deref(),
+                        widget,
+                    );
+                }
+            })
+        };
+        let (page, indice) = book_page(&src, abrir);
         page.set_hexpand(true);
         page.set_vexpand(true);
         let lab = Label::new(Some(title));
         tabs.append_page(&page, Some(&lab));
+        navegacao.borrow_mut().push(indice);
     }
     outer.append(&tabs);
     win.set_child(Some(&outer));
     win.present();
 }
 
-fn load_text(name: &str, embedded: &str) -> String {
-    if let Some(dir) = tutorial_dir() {
+fn load_text(dir: Option<&Path>, name: &str, embedded: &str) -> String {
+    if let Some(dir) = dir {
         let path = dir.join(name);
         if let Ok(s) = std::fs::read_to_string(&path) {
             return s;
@@ -117,37 +146,55 @@ fn candidatos_do_executavel(dir: &Path) -> [PathBuf; 3] {
     ]
 }
 
-fn destino_do_link(href: &str) -> Destino<'_> {
+fn destino_do_link(href: &str, origem: usize) -> Destino<'_> {
     let caminho = href.split(['#', '?']).next().unwrap_or(href);
     if caminho.starts_with("http://") || caminho.starts_with("https://") {
         return Destino::Endereco(caminho);
     }
-    let nome = Path::new(caminho)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("");
-    if matches!(nome, "basico.md" | "avancado.md")
-        && !caminho.contains('/')
-        && !caminho.contains('\\')
-    {
-        return Destino::Tutorial(nome);
+    let ancora = href.split_once('#').map(|(_, ancora)| ancora);
+    let pagina = if caminho.is_empty() && ancora.is_some() {
+        Some(origem)
+    } else {
+        let relativo = if origem == PAGINA_MANUAL {
+            caminho
+                .strip_prefix("tutoriais/")
+                .or_else(|| (caminho == "manual.md").then_some(LIVROS[PAGINA_MANUAL].1))
+        } else {
+            Some(caminho)
+        };
+        LIVROS
+            .iter()
+            .position(|(_, path, _)| Some(*path) == relativo)
+    };
+    if let Some(pagina) = pagina {
+        return Destino::Livro { pagina, ancora };
     }
     Destino::Arquivo(caminho)
 }
 
 enum Destino<'a> {
-    Tutorial(&'a str),
+    Livro {
+        pagina: usize,
+        ancora: Option<&'a str>,
+    },
     Endereco(&'a str),
     Arquivo(&'a str),
 }
 
-fn abrir_link(href: &str, tabs: &gtk::Notebook, tutorial: Option<&Path>, widget: &gtk::Widget) {
-    match destino_do_link(href) {
-        Destino::Tutorial("avancado.md") => {
-            tabs.set_current_page(Some(1));
-        }
-        Destino::Tutorial(_) => {
-            tabs.set_current_page(Some(0));
+fn abrir_link(
+    href: &str,
+    origem: usize,
+    tabs: &gtk::Notebook,
+    navegacao: &[Navegacao],
+    tutorial: Option<&Path>,
+    widget: &gtk::Widget,
+) {
+    match destino_do_link(href, origem) {
+        Destino::Livro { pagina, ancora } => {
+            tabs.set_current_page(Some(pagina as u32));
+            if let Some(ancora) = ancora {
+                navegacao[pagina].selecionar(ancora);
+            }
         }
         Destino::Endereco(uri) => {
             let pai = widget
@@ -163,7 +210,10 @@ fn abrir_link(href: &str, tabs: &gtk::Notebook, tutorial: Option<&Path>, widget:
                 );
                 return;
             };
-            let alvo = base.join(rel);
+            let pasta = Path::new(LIVROS[origem].1)
+                .parent()
+                .unwrap_or(Path::new(""));
+            let alvo = base.join(pasta).join(rel);
             if !alvo.is_file() {
                 avisar(widget, &format!("não achei o arquivo `{rel}`"));
                 return;
@@ -192,7 +242,25 @@ fn avisar(widget: &gtk::Widget, texto: &str) {
     dialog.present();
 }
 
-fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> gtk::Widget {
+struct Navegacao {
+    lista: gtk::glib::WeakRef<ListBox>,
+    capitulos: Rc<Vec<markdown::Chapter>>,
+}
+
+impl Navegacao {
+    fn selecionar(&self, ancora: &str) {
+        let Some(indice) = self.capitulos.iter().position(|c| c.ancora() == ancora) else {
+            return;
+        };
+        if let Some(lista) = self.lista.upgrade()
+            && let Some(linha) = lista.row_at_index(indice as i32)
+        {
+            lista.select_row(Some(&linha));
+        }
+    }
+}
+
+fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navegacao) {
     let blocks = Rc::new(markdown::parse(src));
     let chapters = markdown::chapters(&blocks);
 
@@ -222,7 +290,9 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> gtk::Widget {
     let buffer = TextBuffer::new(None);
     install_tags(&buffer);
 
-    let view = TextView::with_buffer(&buffer);
+    let view: CodeView = gtk::glib::Object::builder()
+        .property("buffer", &buffer)
+        .build();
     view.set_editable(false);
     view.set_cursor_visible(false);
     view.set_wrap_mode(gtk::WrapMode::WordChar);
@@ -250,6 +320,7 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> gtk::Widget {
         let chapters = Rc::clone(&chapters);
         let links = Rc::clone(&links);
         let mostrado = Rc::clone(&mostrado);
+        let view = view.downgrade();
         move |i: usize| {
             if mostrado.get() == Some(i) {
                 return;
@@ -265,6 +336,9 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> gtk::Widget {
             let mut achados = Vec::new();
             fill_buffer(&buffer, slice, &mut achados);
             *links.borrow_mut() = achados;
+            if let Some(view) = view.upgrade() {
+                view.scroll_to_iter(&mut buffer.start_iter(), 0.0, true, 0.0, 0.0);
+            }
         }
     };
     list.connect_row_selected({
@@ -322,7 +396,13 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> gtk::Widget {
     paned.set_shrink_start_child(true);
     paned.set_resize_end_child(true);
     paned.set_position(260);
-    paned.upcast()
+    (
+        paned,
+        Navegacao {
+            lista: list.downgrade(),
+            capitulos: chapters,
+        },
+    )
 }
 
 fn install_tags(buffer: &TextBuffer) {
@@ -354,14 +434,11 @@ fn install_tags(buffer: &TextBuffer) {
         t.set_scale(0.95);
         t.set_background(Some("#ececec"));
     });
-    tag("codeblock", |t| {
+    tag(CODE_BLOCK_TAG, |t| {
         t.set_family(Some("monospace"));
         t.set_scale(0.95);
-        t.set_background(Some("#f4f4f4"));
-        t.set_pixels_above_lines(8);
-        t.set_pixels_below_lines(8);
-        t.set_left_margin(12);
-        t.set_right_margin(12);
+        t.set_left_margin(30);
+        t.set_right_margin(30);
     });
     tag("bold", |t| t.set_weight(700));
     tag("quote", |t| {
@@ -389,7 +466,9 @@ fn fill_buffer(buffer: &TextBuffer, blocks: &[Block], links: &mut Vec<(i32, i32,
                     2 => "h2",
                     _ => "h3",
                 };
-                insert_tagged(buffer, text, tag);
+                let start = buffer.end_iter().offset();
+                insert_inlines(buffer, &markdown::inlines(text), links);
+                buffer.apply_tag_by_name(tag, &buffer.iter_at_offset(start), &buffer.end_iter());
                 buffer.insert(&mut buffer.end_iter(), "\n");
             }
             Block::Paragraph(xs) => {
@@ -410,7 +489,7 @@ fn fill_buffer(buffer: &TextBuffer, blocks: &[Block], links: &mut Vec<(i32, i32,
                 buffer.insert(&mut buffer.end_iter(), "\n");
                 let a = buffer.iter_at_offset(start);
                 let b = buffer.end_iter();
-                buffer.apply_tag_by_name("codeblock", &a, &b);
+                buffer.apply_tag_by_name(CODE_BLOCK_TAG, &a, &b);
                 buffer.insert(&mut buffer.end_iter(), "\n");
             }
             Block::List(items) => {
@@ -422,21 +501,26 @@ fn fill_buffer(buffer: &TextBuffer, blocks: &[Block], links: &mut Vec<(i32, i32,
                 buffer.insert(&mut buffer.end_iter(), "\n");
             }
             Block::Table { headers, rows } => {
-                let line = |cols: &[String]| -> String {
-                    cols.iter()
-                        .map(|c| c.trim().to_string())
-                        .filter(|c| !c.is_empty())
-                        .collect::<Vec<_>>()
-                        .join("  ·  ")
+                let mut insert_row = |cols: &[Vec<Inline>], header| {
+                    let start = buffer.end_iter().offset();
+                    for (i, cell) in cols.iter().enumerate() {
+                        if i > 0 {
+                            buffer.insert(&mut buffer.end_iter(), "  ·  ");
+                        }
+                        insert_inlines(buffer, cell, links);
+                    }
+                    if header {
+                        buffer.apply_tag_by_name(
+                            "bold",
+                            &buffer.iter_at_offset(start),
+                            &buffer.end_iter(),
+                        );
+                    }
+                    buffer.insert(&mut buffer.end_iter(), "\n");
                 };
-                let h = line(headers);
-                if !h.is_empty() {
-                    insert_tagged(buffer, &h, "bold");
-                    buffer.insert(&mut buffer.end_iter(), "\n");
-                }
-                for r in rows {
-                    buffer.insert(&mut buffer.end_iter(), &line(r));
-                    buffer.insert(&mut buffer.end_iter(), "\n");
+                insert_row(headers, true);
+                for row in rows {
+                    insert_row(row, false);
                 }
                 buffer.insert(&mut buffer.end_iter(), "\n");
             }
@@ -487,25 +571,48 @@ mod tests {
     }
 
     #[test]
-    fn destino_separa_tutorial_endereco_e_arquivo() {
+    fn destino_separa_livro_endereco_e_arquivo() {
         assert!(matches!(
-            destino_do_link("basico.md"),
-            Destino::Tutorial("basico.md")
+            destino_do_link("basico.md", 1),
+            Destino::Livro {
+                pagina: 0,
+                ancora: None
+            }
         ));
         assert!(matches!(
-            destino_do_link("avancado.md#fim"),
-            Destino::Tutorial("avancado.md")
+            destino_do_link("avancado.md#fim", 0),
+            Destino::Livro {
+                pagina: 1,
+                ancora: Some("fim")
+            }
         ));
         assert!(matches!(
-            destino_do_link("https://exemplo.test/a?q=1"),
+            destino_do_link("https://exemplo.test/a?q=1", 0),
             Destino::Endereco("https://exemplo.test/a")
         ));
         assert!(matches!(
-            destino_do_link("../manual.md"),
-            Destino::Arquivo("../manual.md")
+            destino_do_link("../manual.md", 0),
+            Destino::Livro {
+                pagina: PAGINA_MANUAL,
+                ancora: None
+            }
         ));
         assert!(matches!(
-            destino_do_link("pasta/basico.md"),
+            destino_do_link("tutoriais/basico.md", PAGINA_MANUAL),
+            Destino::Livro {
+                pagina: 0,
+                ancora: None
+            }
+        ));
+        assert!(matches!(
+            destino_do_link("#erros", PAGINA_MANUAL),
+            Destino::Livro {
+                pagina: PAGINA_MANUAL,
+                ancora: Some("erros")
+            }
+        ));
+        assert!(matches!(
+            destino_do_link("pasta/basico.md", 0),
             Destino::Arquivo("pasta/basico.md")
         ));
     }

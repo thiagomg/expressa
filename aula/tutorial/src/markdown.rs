@@ -1,4 +1,4 @@
-//! Markdown enough for `docs/tutoriais/basico.md` and `docs/tutoriais/avancado.md`.
+//! Markdown used by the Expressa tutorials and manual.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Inline {
@@ -7,6 +7,8 @@ pub enum Inline {
     Code(String),
     Link { text: String, href: String },
 }
+
+type TableRow = Vec<Vec<Inline>>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
@@ -22,8 +24,8 @@ pub enum Block {
     Quote(Vec<Inline>),
     List(Vec<Vec<Inline>>),
     Table {
-        headers: Vec<String>,
-        rows: Vec<Vec<String>>,
+        headers: TableRow,
+        rows: Vec<TableRow>,
     },
     Hr,
 }
@@ -34,13 +36,28 @@ pub struct Chapter {
     pub index: usize,
 }
 
+impl Chapter {
+    pub fn ancora(&self) -> String {
+        self.title
+            .chars()
+            .flat_map(char::to_lowercase)
+            .filter_map(|c| match c {
+                ' ' => Some('-'),
+                '-' | '_' => Some(c),
+                c if c.is_alphanumeric() => Some(c),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
 pub fn chapters(blocks: &[Block]) -> Vec<Chapter> {
     blocks
         .iter()
         .enumerate()
         .filter_map(|(index, b)| match b {
             Block::Heading { level, text } if *level <= 2 => Some(Chapter {
-                title: text.clone(),
+                title: text.replace("**", "").replace('`', ""),
                 index,
             }),
             _ => None,
@@ -74,18 +91,15 @@ pub fn parse(src: &str) -> Vec<Block> {
         if let Some(lang) = trimmed.strip_prefix("```") {
             let lang = lang.trim().to_string();
             i += 1;
-            let mut body = String::new();
+            let start = i;
             while i < lines.len() && !lines[i].trim_start().starts_with("```") {
-                if !body.is_empty() {
-                    body.push('\n');
-                }
-                body.push_str(lines[i]);
                 i += 1;
             }
+            let text = lines[start..i].join("\n");
             if i < lines.len() {
                 i += 1;
             }
-            out.push(Block::Code { lang, text: body });
+            out.push(Block::Code { lang, text });
             continue;
         }
         if let Some(rest) = heading(trimmed) {
@@ -216,15 +230,11 @@ fn is_table_sep(line: &str) -> bool {
             .all(|c| c == '|' || c == '-' || c == ':' || c == ' ')
 }
 
-fn split_row(line: &str) -> Vec<String> {
-    line.trim_matches('|')
+fn split_row(line: &str) -> TableRow {
+    line[1..line.len() - 1]
         .split('|')
-        .map(|c| strip_md_span(c.trim()).to_string())
+        .map(|c| inlines(c.trim()))
         .collect()
-}
-
-fn strip_md_span(s: &str) -> String {
-    s.replace("**", "").replace('`', "")
 }
 
 pub fn inlines(s: &str) -> Vec<Inline> {
@@ -308,9 +318,9 @@ mod tests {
 
     #[test]
     fn heading_and_code() {
-        let b = parse("# Olá\n\n```text\nescreva(1)\n```\n");
+        let b = parse("# Olá\n\n```text\n\n    escreva(1)\n\n```\n");
         assert!(matches!(&b[0], Block::Heading { level: 1, text } if text == "Olá"));
-        assert!(matches!(&b[1], Block::Code { text, .. } if text.contains("escreva")));
+        assert!(matches!(&b[1], Block::Code { text, .. } if text == "\n    escreva(1)\n"));
     }
 
     #[test]
@@ -329,6 +339,25 @@ mod tests {
         assert!(chapters(&a).len() >= 8);
         assert!(chapters(&b).len() >= 8);
         assert!(a.iter().any(|x| matches!(x, Block::Code { .. })));
+    }
+
+    #[test]
+    fn manual_preserva_links_da_tabela_e_ancoras() {
+        let blocks = parse(include_str!("../../../docs/manual.md"));
+        let rows = blocks
+            .iter()
+            .find_map(|block| match block {
+                Block::Table { rows, .. } => Some(rows),
+                _ => None,
+            })
+            .expect("tabela de materiais");
+        assert!(rows.iter().flatten().flatten().any(|inline| matches!(
+            inline, Inline::Link { href, .. } if href == "tutoriais/basico.md"
+        )));
+        let chapters = chapters(&blocks);
+        for ancora in ["erros", "importe-matriz"] {
+            assert!(chapters.iter().any(|c| c.ancora() == ancora));
+        }
     }
 
     #[test]
