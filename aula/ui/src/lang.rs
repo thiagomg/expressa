@@ -133,6 +133,17 @@ fn is_ident(s: &str) -> bool {
 /// Comments and string contents replaced by spaces of the same byte length
 /// (quotes kept, line breaks kept), so offsets still match `text`.
 pub fn blank_comments_and_strings(text: &str) -> String {
+    mask_code(text).0
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum State {
+    Code,
+    Text(usize),
+    Comment,
+}
+
+fn mask_code(text: &str) -> (String, State) {
     let mut out = String::with_capacity(text.len());
     let blank = |out: &mut String, s: &str| {
         for c in s.chars() {
@@ -148,103 +159,49 @@ pub fn blank_comments_and_strings(text: &str) -> String {
     if text.starts_with("#!") {
         let end = text.find('\n').unwrap_or(text.len());
         blank(&mut out, &text[..end]);
+        if end == text.len() {
+            return (out, State::Comment);
+        }
         i = end;
     }
     while i < text.len() {
         if text[i..].starts_with("//") {
             let end = text[i..].find('\n').map_or(text.len(), |j| i + j);
             blank(&mut out, &text[i..end]);
+            if end == text.len() {
+                return (out, State::Comment);
+            }
             i = end;
         } else if text[i..].starts_with("/*") {
-            let end = text[i + 2..]
-                .find("*/")
-                .map_or(text.len(), |j| i + 2 + j + 2);
+            let Some(close) = text[i + 2..].find("*/") else {
+                blank(&mut out, &text[i..]);
+                return (out, State::Comment);
+            };
+            let end = i + 2 + close + 2;
             blank(&mut out, &text[i..end]);
             i = end;
         } else if b[i] == b'"' {
             out.push('"');
             let mut j = i + 1;
-            while j < text.len() && b[j] != b'"' && b[j] != b'\n' {
-                j += if b[j] == b'\\' && j + 1 < text.len() && b[j + 1] != b'\n' {
-                    1 + text[j + 1..].chars().next().map_or(1, char::len_utf8)
-                } else {
-                    text[j..].chars().next().map_or(1, char::len_utf8)
-                };
+            while j < text.len() && b[j] != b'"' {
+                if b[j] == b'\\' && j + 1 < text.len() {
+                    j += 1;
+                }
+                j += text[j..].chars().next().unwrap().len_utf8();
             }
-            let j = j.min(text.len());
             blank(&mut out, &text[i + 1..j]);
-            if j < text.len() && b[j] == b'"' {
-                out.push('"');
-                i = j + 1;
-            } else {
-                i = j;
+            if j == text.len() {
+                return (out, State::Text(i));
             }
+            out.push('"');
+            i = j + 1;
         } else {
             let c = text[i..].chars().next().unwrap();
             out.push(c);
             i += c.len_utf8();
         }
     }
-    out
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum State {
-    Code,
-    Text,
-    LineComment,
-    BlockComment,
-}
-
-/// Lexical state at the end of `text` (the cursor).
-pub fn state_at_end(text: &str) -> State {
-    // Byte scan: every delimiter is ASCII and UTF-8 continuation bytes never
-    // are, so this cannot split a character.
-    let b = text.as_bytes();
-    let at = |i: usize, s: &[u8]| b[i..].starts_with(s);
-    let mut i = 0;
-    if text.starts_with("#!") {
-        match text.find('\n') {
-            Some(n) => i = n,
-            None => return State::LineComment,
-        }
-    }
-    let mut st = State::Code;
-    while i < b.len() {
-        match st {
-            State::Code => {
-                if at(i, b"//") {
-                    st = State::LineComment;
-                    i += 1;
-                } else if at(i, b"/*") {
-                    st = State::BlockComment;
-                    i += 1;
-                } else if b[i] == b'"' {
-                    st = State::Text;
-                }
-            }
-            State::Text => {
-                if b[i] == b'\\' {
-                    i += 1;
-                } else if b[i] == b'"' || b[i] == b'\n' {
-                    st = State::Code;
-                }
-            }
-            State::LineComment => {
-                if b[i] == b'\n' {
-                    st = State::Code;
-                }
-            }
-            State::BlockComment => {
-                if at(i, b"*/") {
-                    st = State::Code;
-                    i += 1;
-                }
-            }
-        }
-        i += 1;
-    }
-    st
+    (out, State::Code)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -480,30 +437,29 @@ pub enum Completion {
 
 /// What to complete at the cursor; `before` is the text up to it.
 pub fn completion_context(before: &str) -> Completion {
-    let line = &before[before.rfind('\n').map_or(0, |i| i + 1)..];
-    match state_at_end(before) {
-        State::Text => {
-            let t = line.trim_end_matches(|c: char| c != '"');
-            let prefix = &line[t.len()..];
-            let head = t[..t.len().saturating_sub(1)].trim_end();
-            return if head.ends_with("importe") {
+    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+    let (masked, state) = mask_code(before);
+    match state {
+        State::Text(open) if open >= line_start => {
+            let head = masked[line_start..open].trim_end();
+            return if ident_before(head, head.len()).is_some_and(|(_, word)| word == "importe") {
                 Completion::Import {
-                    prefix: prefix.to_string(),
+                    prefix: before[open + 1..].to_string(),
                 }
             } else {
                 Completion::Nothing
             };
         }
-        State::LineComment | State::BlockComment => return Completion::Nothing,
         State::Code => {}
+        _ => return Completion::Nothing,
     }
-    let code = blank_comments_and_strings(line);
+    let code = &masked[line_start..];
     // Typing a number (`3`, `1_000`): nothing to complete.
     let run = code.len() - code.trim_end_matches(is_ident_char).len();
     if code[code.len() - run..].starts_with(|c: char| c.is_ascii_digit()) {
         return Completion::Nothing;
     }
-    let (pstart, prefix) = ident_before(&code, code.len()).unwrap_or((code.len(), ""));
+    let (pstart, prefix) = ident_before(code, code.len()).unwrap_or((code.len(), ""));
     let head = &code[..pstart];
     if let Some(h) = head.strip_suffix("::") {
         if let Some((_, alias)) = ident_before(h, h.len()) {
@@ -792,13 +748,13 @@ mod tests {
 
     #[test]
     fn state() {
-        assert_eq!(state_at_end("x = \"ab"), State::Text);
-        assert_eq!(state_at_end("x = \"a\\\"b"), State::Text);
-        assert_eq!(state_at_end("x = \"a\" + y"), State::Code);
-        assert_eq!(state_at_end("x // nota"), State::LineComment);
-        assert_eq!(state_at_end("/* a\n b"), State::BlockComment);
-        assert_eq!(state_at_end("a /* b */ c"), State::Code);
-        assert_eq!(state_at_end("#!/usr/bin/env expressa\nx"), State::Code);
+        assert_eq!(mask_code("x = \"ab").1, State::Text(4));
+        assert_eq!(mask_code("x = \"a\\\"b").1, State::Text(4));
+        assert_eq!(mask_code("x = \"a\" + y").1, State::Code);
+        assert_eq!(mask_code("x // nota").1, State::Comment);
+        assert_eq!(mask_code("/* a\n b").1, State::Comment);
+        assert_eq!(mask_code("a /* b */ c").1, State::Code);
+        assert_eq!(mask_code("#!/usr/bin/env expressa\nx").1, State::Code);
     }
 
     #[test]
@@ -919,6 +875,20 @@ mod tests {
         assert_eq!(c("esc"), name("esc"));
         assert_eq!(c("a = espa"), name("espa"));
         assert_eq!(c("linha 1\n  ação"), name("ação"));
+        assert_eq!(
+            c("mensagem = \"linha 1\n/* texto literal\n\"\nesc"),
+            name("esc")
+        );
+        assert_eq!(
+            c("mensagem = \"linha 1\nimporte \\\"lib/"),
+            Completion::Nothing
+        );
+        assert_eq!(
+            c("\"linha 1\nlinha 2\".ta"),
+            Completion::Method {
+                prefix: "ta".into()
+            }
+        );
     }
 
     #[test]

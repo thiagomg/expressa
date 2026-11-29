@@ -533,6 +533,35 @@ pub(crate) fn install_css() {
         popover.menu > contents {
             min-width: 0;
         }
+        popover.aula-context-menu > contents {
+            min-width: 190px;
+            border-radius: 4px;
+            padding: 4px 0;
+        }
+        popover.aula-context-menu modelbutton,
+        popover.aula-context-menu button.model {
+            min-height: 24px;
+            margin: 0;
+            padding: 2px 12px;
+            border: none;
+            border-radius: 0;
+            background: none;
+            box-shadow: none;
+            outline: none;
+        }
+        popover.aula-context-menu modelbutton:hover,
+        popover.aula-context-menu modelbutton:selected,
+        popover.aula-context-menu modelbutton:focus-visible,
+        popover.aula-context-menu button.model:hover,
+        popover.aula-context-menu button.model:selected,
+        popover.aula-context-menu button.model:focus-visible {
+            background-color: @aula_hover;
+        }
+        popover.aula-context-menu separator {
+            min-height: 1px;
+            margin: 4px 8px;
+            background-color: @aula_border;
+        }
         ",
     );
     if let Some(display) = gtk::gdk::Display::default() {

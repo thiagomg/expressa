@@ -434,12 +434,13 @@ fn prefix_of(ctx: &Completion) -> &str {
 
 /// Prefix the GtkSourceView `refilter` must use: the Expressa token at the
 /// cursor (`lib/a` after `importe "`, not the Gtk word `a` after `/`).
-fn prefix_before_cursor(buffer: &impl IsA<gtk::TextBuffer>) -> String {
+fn prefix_before_cursor(buffer: &impl IsA<gtk::TextBuffer>) -> Option<String> {
     let buffer = buffer.as_ref();
     let cursor = buffer.iter_at_mark(&buffer.get_insert());
     let (s, _) = buffer.bounds();
     let before = buffer.text(&s, &cursor, true).to_string();
-    prefix_of(&lang::completion_context(&before)).to_string()
+    let ctx = lang::completion_context(&before);
+    (ctx != Completion::Nothing).then(|| prefix_of(&ctx).to_string())
 }
 
 // ── Help text ──────────────────────────────────────────────────────────────
@@ -673,14 +674,20 @@ mod imp {
         }
 
         fn refilter(&self, context: &sourceview5::CompletionContext, model: &gio::ListModel) {
+            if context.activation() != sourceview5::CompletionActivation::UserRequested {
+                return;
+            }
             let Some(store) = model.downcast_ref::<gio::ListStore>() else {
                 return;
             };
-            let prefix = context
+            if let Some(prefix) = context
                 .buffer()
-                .map(|b| super::prefix_before_cursor(&b))
-                .unwrap_or_else(|| context.word().to_string());
-            super::fill_store(store, &self.all.borrow(), &prefix);
+                .and_then(|b| super::prefix_before_cursor(&b))
+            {
+                super::fill_store(store, &self.all.borrow(), &prefix);
+            } else {
+                store.remove_all();
+            }
         }
 
         fn display(
@@ -821,24 +828,34 @@ impl ViewHelp {
     pub fn dismiss(&self, view: &SourceView) -> bool {
         let had = self.completion_open.get() || self.info.is_visible();
         self.info.popdown();
-        view.completion().hide();
+        let completion = view.completion();
+        // Cancel the pending query as well as hiding the popup.
+        completion.block_interactive();
+        completion.unblock_interactive();
+        completion.hide();
         self.completion_open.set(false);
         had
     }
 
     pub fn show_completion(&self, view: &SourceView) {
-        self.info.popdown();
+        self.dismiss(view);
         view.completion().show();
     }
 }
 
 fn fill_store(store: &gio::ListStore, all: &[Proposal], prefix: &str) {
-    store.remove_all();
-    for p in all {
-        if p.item().is_some_and(|i| matches_prefix(&i.label, prefix)) {
-            store.append(p);
-        }
-    }
+    let matches: Vec<_> = all
+        .iter()
+        .filter(|p| {
+            p.imp()
+                .item
+                .borrow()
+                .as_ref()
+                .is_some_and(|i| matches_prefix(&i.label, prefix))
+        })
+        .cloned()
+        .collect();
+    store.splice(0, store.n_items(), &matches);
 }
 
 fn cursor_rect(view: &SourceView, dest: &impl IsA<gtk::Widget>) -> gtk::gdk::Rectangle {
@@ -1005,14 +1022,35 @@ mod tests {
                     None
                 }),
             });
-            let buffer = SourceBuffer::new(None);
-            let view = SourceView::with_buffer(&buffer);
-            let host = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            host.append(&view);
-            let window = gtk::Window::builder().child(&host).build();
+            let doc = crate::docs::Doc::new(
+                None,
+                "teste.lep".into(),
+                "",
+                &sourceview5::LanguageManager::new(),
+                &sourceview5::SearchSettings::new(),
+            );
+            let buffer = doc.buffer.clone();
+            let view = doc.view.clone();
+            let window = gtk::Window::builder().child(&doc.page).build();
+            window.set_default_size(640, 400);
             let vh = attach(&view, &help, |_, _| None);
+            let completed_pastes = Rc::new(Cell::new(0));
+            let count = completed_pastes.clone();
+            view.connect_local("paste-clipboard", true, move |_| {
+                count.set(count.get() + 1);
+                None
+            });
             window.present();
             view.grab_focus();
+            let popup_is_mapped = || {
+                std::iter::successors(view.first_child(), |child| child.next_sibling())
+                    .filter_map(|child| child.downcast::<gtk::Popover>().ok())
+                    .any(|popup| {
+                        popup
+                            .surface()
+                            .is_some_and(|surface| surface.is_mapped() && surface.width() > 0)
+                    })
+            };
             let spin = |duration| {
                 let end = std::time::Instant::now() + duration;
                 while std::time::Instant::now() < end {
@@ -1040,7 +1078,32 @@ mod tests {
                 "manual completion must load suggestions"
             );
             assert!(vh.completion_open.get());
+            assert!(popup_is_mapped());
             assert!(vh.dismiss(&view));
+
+            let mut expected = String::from("esc");
+            for (i, pasted) in ["\nmensagem = \"oi\n/* texto\"\nesc", "\nvalor = 2\nesc"]
+                .into_iter()
+                .enumerate()
+            {
+                let previous = analyses.get();
+                view.clipboard().set_text(pasted);
+                expected.push_str(pasted);
+                view.emit_by_name::<()>("paste-clipboard", &[]);
+                spin(std::time::Duration::from_millis(150));
+                assert_eq!(completed_pastes.get(), i + 1, "paste must finish emitting");
+                assert_eq!(doc.text(), expected);
+                assert_eq!(analyses.get(), previous, "paste must not analyze help");
+                vh.show_completion(&view);
+                spin(std::time::Duration::from_millis(150));
+                assert!(
+                    analyses.get() > previous,
+                    "completion must still work after paste"
+                );
+                assert!(popup_is_mapped(), "suggestions must be shown after paste");
+                assert!(vh.dismiss(&view));
+            }
+
             assert!(!show_info(&view, &vh, &help));
             buffer.set_text("escreva");
             buffer.place_cursor(&buffer.start_iter());

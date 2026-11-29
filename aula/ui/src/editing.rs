@@ -2,7 +2,9 @@
 //! (Alt+↑/↓). Each one is a single undo step.
 
 use gtk::prelude::*;
+use gtk::{glib, subclass::prelude::*};
 use sourceview5::Buffer as SourceBuffer;
+use sourceview5::subclass::prelude::ViewImpl;
 
 fn line_text(buffer: &SourceBuffer, line: i32) -> String {
     let Some(start) = buffer.iter_at_line(line) else {
@@ -166,32 +168,55 @@ pub fn move_lines(buffer: &SourceBuffer, up: bool) {
     buffer.end_user_action();
 }
 
-/// Paste as `text/plain`. Two Aula windows share a GtkApplication, so the
-/// default paste copies tagged SourceBuffer runs; electric indent on those
-/// `\n` inserts aborts the rest (the other editor still sees the full
-/// clipboard as plain text).
-pub fn attach_plain_paste(view: &sourceview5::View) {
-    view.connect_paste_clipboard(|view| {
-        view.stop_signal_emission_by_name("paste-clipboard");
-        if !view.is_editable() {
-            return;
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct EditorView;
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for EditorView {
+        const NAME: &'static str = "ExpressaEditorView";
+        type Type = super::EditorView;
+        type ParentType = sourceview5::View;
+    }
+
+    impl ObjectImpl for EditorView {}
+    impl WidgetImpl for EditorView {}
+    impl ViewImpl for EditorView {}
+
+    impl TextViewImpl for EditorView {
+        fn paste_clipboard(&self) {
+            // Paste a single plain-text insert so electric indent doesn't
+            // interrupt a paste split into tagged runs. Overriding the class
+            // handler lets GtkSourceView unblock completion after the signal.
+            let view = self.obj();
+            if !view.is_editable() {
+                return;
+            }
+            let buffer = view.buffer();
+            let view = view.clone();
+            view.clipboard()
+                .read_text_async(gtk::gio::Cancellable::NONE, move |res| {
+                    let Ok(Some(text)) = res else {
+                        return;
+                    };
+                    if !view.is_editable() {
+                        return;
+                    }
+                    buffer.begin_user_action();
+                    buffer.delete_selection(true, true);
+                    buffer.insert_at_cursor(&text);
+                    buffer.end_user_action();
+                });
         }
-        let buffer = view.buffer();
-        let view = view.clone();
-        view.clipboard()
-            .read_text_async(gtk::gio::Cancellable::NONE, move |res| {
-                let Ok(Some(text)) = res else {
-                    return;
-                };
-                if !view.is_editable() {
-                    return;
-                }
-                buffer.begin_user_action();
-                buffer.delete_selection(true, true);
-                buffer.insert_at_cursor(&text);
-                buffer.end_user_action();
-            });
-    });
+    }
+}
+
+glib::wrapper! {
+    pub struct EditorView(ObjectSubclass<imp::EditorView>)
+        @extends sourceview5::View, gtk::TextView, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Scrollable;
 }
 
 #[cfg(test)]

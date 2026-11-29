@@ -247,17 +247,18 @@ impl Doc {
         ] {
             table.add(t);
         }
-        let view = SourceView::builder()
-            .buffer(&buffer)
-            .monospace(true)
-            .show_line_numbers(true)
-            .show_line_marks(true)
-            .highlight_current_line(true)
-            .indent_on_tab(false)
-            .tab_width(4)
-            .indent_width(4)
-            .insert_spaces_instead_of_tabs(true)
-            .build();
+        let view: SourceView = glib::Object::builder::<crate::editing::EditorView>()
+            .property("buffer", &buffer)
+            .property("monospace", true)
+            .property("show-line-numbers", true)
+            .property("show-line-marks", true)
+            .property("highlight-current-line", true)
+            .property("indent-on-tab", false)
+            .property("tab-width", 4u32)
+            .property("indent-width", 4i32)
+            .property("insert-spaces-instead-of-tabs", true)
+            .build()
+            .upcast();
         view.add_css_class("aula-code");
         view.set_wrap_mode(gtk::WrapMode::None);
         view.set_accepts_tab(true);
@@ -304,7 +305,6 @@ impl Doc {
 
         crate::indent::attach_electric(&buffer);
         crate::pares::attach(&buffer);
-        crate::editing::attach_plain_paste(&view);
         // Loading the file is not an undo step, and it is the saved state.
         buffer.begin_irreversible_action();
         buffer.set_text(text);

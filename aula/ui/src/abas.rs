@@ -7,8 +7,8 @@ use gtk::prelude::*;
 
 use crate::docs::Doc;
 use crate::{
-    UiRc, all_docs, close_doc, confirm_unsaved, mostrar_menu, remove_tab, revelar_na_arvore,
-    set_status, switch_to,
+    MenuSection, UiRc, all_docs, close_doc, confirm_unsaved, mostrar_menu, remove_tab,
+    revelar_na_arvore, set_status, switch_to,
 };
 
 /// How many closed tabs Ctrl+Shift+T can bring back.
@@ -81,23 +81,36 @@ pub fn ligar(ui: &UiRc, doc: &Rc<Doc>) {
 }
 
 fn menu(ui: &UiRc, doc: &Rc<Doc>, x: f64, y: f64) {
-    let mut itens: Vec<(&str, Box<dyn FnOnce()>)> = Vec::new();
     let mais = |f: fn(&UiRc, &Rc<Doc>)| -> Box<dyn FnOnce()> {
         let ui = Rc::clone(ui);
         let doc = Rc::clone(doc);
         Box::new(move || f(&ui, &doc))
     };
-    itens.push(("Fechar", mais(fechar)));
-    itens.push(("Fechar as outras", mais(fechar_outras)));
-    itens.push(("Fechar as da direita", mais(fechar_a_direita)));
+    let fechar: MenuSection = vec![
+        ("Fechar", "window-close-symbolic", mais(fechar)),
+        (
+            "Fechar as outras",
+            "window-close-symbolic",
+            mais(fechar_outras),
+        ),
+        (
+            "Fechar as da direita",
+            "window-close-symbolic",
+            mais(fechar_a_direita),
+        ),
+    ];
+    let mut secoes = vec![fechar];
     if !doc.is_untitled() {
-        itens.push((
-            "Mostrar na árvore",
-            mais(|ui, d| revelar_na_arvore(ui, &d.name())),
-        ));
-        itens.push(("Copiar caminho", mais(copiar_caminho)));
+        secoes.push(vec![
+            (
+                "Mostrar na árvore",
+                "folder-open-symbolic",
+                mais(|ui, d| revelar_na_arvore(ui, &d.name())),
+            ),
+            ("Copiar caminho", "edit-copy-symbolic", mais(copiar_caminho)),
+        ]);
     }
-    mostrar_menu(ui, doc.tab.upcast_ref(), x, y, itens);
+    mostrar_menu(ui, doc.tab.upcast_ref(), x, y, secoes);
 }
 
 /// Close one tab (asks about unsaved changes); Ctrl+Shift+T can reopen it.

@@ -1023,7 +1023,7 @@ pub(crate) fn tree_popup(ui: &UiRc, x: f64, y: f64) {
         tree.selection().select_path(&path);
     }
     let (rel, is_dir) = selected_tree_entry(ui);
-    let mut itens: Vec<(&str, Box<dyn FnOnce()>)> = Vec::new();
+    let mut criar: MenuSection = Vec::new();
     let dir = parent_dir(&rel, is_dir);
     let novo_arq = if is_dir && !rel.is_empty() {
         "Novo arquivo nesta pasta…"
@@ -1035,61 +1035,73 @@ pub(crate) fn tree_popup(ui: &UiRc, x: f64, y: f64) {
     } else {
         "Nova pasta…"
     };
-    itens.push((
+    criar.push((
         novo_arq,
+        "document-new-symbolic",
         Box::new({
             let ui = Rc::clone(ui);
             let dir = dir.clone();
             move || criar_arquivo(&ui, &dir)
         }),
     ));
-    itens.push((
+    criar.push((
         nova_pasta,
+        "folder-new-symbolic",
         Box::new({
             let ui = Rc::clone(ui);
             let dir = dir.clone();
             move || criar_pasta(&ui, &dir)
         }),
     ));
+    let mut secoes = vec![criar];
     if !rel.is_empty() {
-        itens.push((
+        secoes.push(vec![(
             "Renomear…",
+            "document-edit-symbolic",
             Box::new({
                 let ui = Rc::clone(ui);
                 let rel = rel.clone();
                 let pasta = is_dir;
                 move || renomear_entrada(&ui, &rel, pasta)
             }),
-        ));
-        itens.push((
+        )]);
+        secoes.push(vec![(
             "Apagar",
+            "user-trash-symbolic",
             Box::new({
                 let ui = Rc::clone(ui);
                 let rel = rel.clone();
                 move || confirmar_apagar(&ui, &rel)
             }),
-        ));
+        )]);
     }
-    mostrar_menu(ui, tree.upcast_ref(), x, y, itens);
+    mostrar_menu(ui, tree.upcast_ref(), x, y, secoes);
 }
 
-/// A right-click menu at `(x, y)` of `widget`: one button per item, and the
-/// chosen item runs after the menu closes.
+pub(crate) type MenuSection = Vec<(&'static str, &'static str, Box<dyn FnOnce()>)>;
+
+/// A right-click menu at `(x, y)` of `widget`, with native rows grouped by
+/// separators. The chosen item runs after the menu closes.
 pub(crate) fn mostrar_menu(
     ui: &UiRc,
     widget: &gtk::Widget,
     x: f64,
     y: f64,
-    itens: Vec<(&str, Box<dyn FnOnce()>)>,
+    secoes: Vec<MenuSection>,
 ) {
     let window = ui.borrow().window.clone();
     let (px, py) = widget
         .translate_coordinates(&window, x, y)
         .unwrap_or((x, y));
-    let pop = gtk::Popover::new();
-    pop.add_css_class("menu");
+    let model = gio::Menu::new();
+    let actions = gio::SimpleActionGroup::new();
+    let pop = gtk::PopoverMenu::from_model(Some(&model));
+    pop.add_css_class("aula-context-menu");
+    pop.insert_action_group("context", Some(&actions));
     pop.set_parent(&window);
     pop.set_has_arrow(false);
+    pop.set_position(gtk::PositionType::Bottom);
+    pop.set_halign(gtk::Align::Start);
     pop.set_autohide(true);
     pop.set_pointing_to(Some(&gtk::gdk::Rectangle::new(
         px.round() as i32,
@@ -1097,33 +1109,53 @@ pub(crate) fn mostrar_menu(
         1,
         1,
     )));
-    {
-        let pop_c = pop.clone();
-        pop.connect_closed(move |_| {
-            let p = pop_c.clone();
-            glib::idle_add_local_once(move || p.unparent());
-        });
+    pop.connect_closed(|pop| {
+        let pop = pop.clone();
+        glib::idle_add_local_once(move || pop.unparent());
+    });
+    for (section_index, itens) in secoes.into_iter().enumerate() {
+        let section = gio::Menu::new();
+        for (index, (label, icon, action)) in itens.into_iter().enumerate() {
+            let name = format!("item{section_index}-{index}");
+            let row = gio::MenuItem::new(Some(label), Some(&format!("context.{name}")));
+            row.set_icon(&gio::ThemedIcon::new(icon));
+            section.append_item(&row);
+            let item = gio::SimpleAction::new(&name, None);
+            let pop = pop.downgrade();
+            let action = RefCell::new(Some(action));
+            item.connect_activate(move |_, _| {
+                if let Some(pop) = pop.upgrade() {
+                    pop.popdown();
+                }
+                if let Some(f) = action.borrow_mut().take() {
+                    f();
+                }
+            });
+            actions.add_action(&item);
+        }
+        model.append_section(None, &section);
     }
-    let box_ = GtkBox::new(Orientation::Vertical, 0);
-    for (label, action) in itens {
-        let btn = Button::with_label(label);
-        btn.set_has_frame(false);
-        btn.set_halign(gtk::Align::Start);
-        btn.set_hexpand(true);
-        let pop_c = pop.clone();
-        let action = RefCell::new(Some(action));
-        btn.connect_clicked(move |_| {
-            pop_c.popdown();
-            if let Some(f) = action.borrow_mut().take() {
-                f();
-            }
-        });
-        box_.append(&btn);
-    }
-    pop.set_child(Some(&box_));
     glib::idle_add_local_once(move || {
+        show_menu_icons(pop.upcast_ref());
         pop.popup();
     });
+}
+
+fn show_menu_icons(widget: &gtk::Widget) {
+    // GTK normally hides an action's icon when its label is present. Keep
+    // both visible for the classic context-menu layout, using native rows.
+    if let Some(image) = widget.downcast_ref::<gtk::Image>()
+        && image.gicon().is_some()
+    {
+        image.set_visible(true);
+        image.set_pixel_size(16);
+        image.set_margin_end(8);
+    }
+    let mut child = widget.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        show_menu_icons(&widget);
+    }
 }
 
 pub(crate) fn criar_arquivo(ui: &UiRc, dir: &str) {
