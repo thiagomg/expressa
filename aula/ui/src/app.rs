@@ -17,6 +17,7 @@ use crate::cartesiano;
 use crate::console::Console;
 use crate::debug_sources;
 use crate::docs::Doc;
+use crate::editor::HelpFile;
 use crate::execution_state::ExecutionState;
 use crate::janela_graf;
 use crate::operations;
@@ -147,8 +148,8 @@ pub(crate) struct Ui {
     pub(crate) notebook: gtk::Notebook,
     pub(crate) docs: Vec<(Rc<Doc>, Rc<ViewHelp>)>,
     pub(crate) untitled_count: u32,
-    /// Server files read for help on imports (`None` = missing).
-    pub(crate) file_cache: RefCell<HashMap<String, Option<String>>>,
+    /// Project files loaded for language help.
+    pub(crate) file_cache: RefCell<HashMap<String, HelpFile>>,
     pub(crate) search_settings: SearchSettings,
     pub(crate) search_entry: Entry,
     pub(crate) replace_entry: Entry,

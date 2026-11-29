@@ -1,12 +1,13 @@
 //! Text analysis for editor help: imports, definitions, what to complete at
-//! the cursor, the call around it. Works on plain text (often incomplete
-//! while typing), so it does not use the parser. Offsets are byte offsets.
+//! the cursor, the call around it. Handles incomplete editor text and uses
+//! the language parser for valid imported modules. Offsets are byte offsets.
 //!
 //! Native functions come from the interpreter (`NATIVAS`, `lookup_alvo`),
 //! so the help always matches what `expressa` accepts.
 
 use std::sync::OnceLock;
 
+use expressa::parser::{self, AssignTarget, Expr, Item, Stmt};
 use expressa::runtime::{NATIVAS, builtin_docs, lookup_alvo};
 
 /// Reserved words (`src/lexer/tokens.rs`, checked by a test).
@@ -277,7 +278,7 @@ pub fn native_module(spec: &str) -> Option<&'static str> {
 /// project-relative). `None` if it leaves the project.
 pub fn resolve_import(spec: &str, from: &str) -> Option<String> {
     let mut spec = spec.to_string();
-    if !spec.rsplit('/').next().unwrap_or("").contains('.') {
+    if std::path::Path::new(&spec).extension().is_none() {
         spec.push_str(".lep");
     }
     let mut parts: Vec<&str> = if spec.starts_with('/') {
@@ -411,6 +412,53 @@ pub fn parse_definitions(text: &str) -> Vec<Def> {
         }
     }
     out
+}
+
+/// Prefer the real program structure for imports. Open modules can have
+/// incomplete edits, so retain the editor's best-effort definitions then.
+pub fn module_definitions(text: &str) -> Vec<Def> {
+    let Ok(program) = parser::parse(text) else {
+        return parse_definitions(text)
+            .into_iter()
+            .filter(|d| d.top_level)
+            .collect();
+    };
+    let mut defs: Vec<Def> = Vec::new();
+    for item in program.items {
+        let (name, kind, span, doc) = match item {
+            Item::Import(parser::Import {
+                alias: Some(name),
+                span,
+                doc,
+                ..
+            }) => (name, DefKind::Module, span, doc),
+            Item::Stmt(Stmt::Assign {
+                target: AssignTarget::Name { name, span },
+                value,
+                doc,
+                ..
+            }) => {
+                let kind = match value {
+                    Expr::Function { params, .. } => {
+                        DefKind::Function(params.into_iter().map(|p| p.name).collect())
+                    }
+                    _ => DefKind::Value,
+                };
+                (name, kind, span, doc)
+            }
+            _ => continue,
+        };
+        if !defs.iter().any(|d| d.name == name) {
+            defs.push(Def {
+                name,
+                kind,
+                line: span.line.saturating_sub(1) as usize,
+                top_level: true,
+                doc: doc.unwrap_or_default(),
+            });
+        }
+    }
+    defs
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

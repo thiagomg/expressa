@@ -47,6 +47,66 @@ fn gate() -> (
 }
 
 #[test]
+fn completion_retries_failed_reads_and_refreshes_only_a_manual_request() {
+    gtk_test::run(|| {
+        use crate::editor::HelpFile;
+
+        let (ui, dir, _app) = ui();
+        let module = dir.path().join("lib.lep");
+        std::fs::write(&module, [0xff]).unwrap();
+        let doc = open_doc(&ui, None, "lib = importe \"./lib\"\nlib::");
+        ui.borrow().window.present();
+        doc.view.grab_focus();
+        doc.buffer.place_cursor(&doc.buffer.end_iter());
+        spin_until(|| doc.view.is_mapped() && doc.view.has_focus());
+        let vh = view_help(&ui, &doc).unwrap();
+        let loading = || {
+            matches!(
+                ui.borrow().file_cache.borrow().get("lib.lep"),
+                Some(HelpFile::Loading(_))
+            )
+        };
+
+        // A GtkSourceView show signal alone cannot start analysis.
+        use sourceview5::prelude::ViewExt;
+        let done = Rc::new(std::cell::Cell::new(false));
+        let tick = done.clone();
+        doc.view.completion().show();
+        glib::idle_add_local_once(move || tick.set(true));
+        spin_until(|| done.get());
+        assert!(ui.borrow().file_cache.borrow().is_empty());
+
+        vh.show_completion(&doc.view);
+        spin_until(loading);
+        spin_until(|| !loading());
+        assert!(ui.borrow().file_cache.borrow().is_empty());
+        assert!(!vh.has_suggestion("dobro"));
+
+        std::fs::write(&module, "  dobro = funcao(x) { x * 2 }\n").unwrap();
+        vh.show_completion(&doc.view);
+        spin_until(|| vh.has_suggestion("dobro") && assist::popup_is_mapped(&doc.view));
+        assert!(vh.dismiss(&doc.view));
+
+        ui.borrow().file_cache.borrow_mut().clear();
+        vh.show_completion(&doc.view);
+        spin_until(loading);
+        assert!(vh.dismiss(&doc.view));
+        spin_until(|| !loading());
+        assert!(!vh.has_suggestion("dobro"));
+        assert!(!assist::popup_is_mapped(&doc.view));
+
+        ui.borrow().file_cache.borrow_mut().clear();
+        vh.show_completion(&doc.view);
+        spin_until(loading);
+        doc.buffer.place_cursor(&doc.buffer.start_iter());
+        spin_until(|| !loading());
+        assert!(!vh.has_suggestion("dobro"));
+        assert!(!assist::popup_is_mapped(&doc.view));
+        dispose(&ui);
+    });
+}
+
+#[test]
 fn delayed_open_allows_typing_and_main_loop_work_then_respects_project_switch() {
     gtk_test::run(|| {
         let (ui, _dir, _app) = ui();

@@ -70,12 +70,7 @@ fn scope(path: &str, text: &str) -> Scope {
 
 fn file_defs(help: &Help, path: &str) -> Vec<Def> {
     (help.file_text)(path)
-        .map(|t| {
-            lang::parse_definitions(&t)
-                .into_iter()
-                .filter(|d| d.top_level)
-                .collect()
-        })
+        .map(|t| lang::module_definitions(&t))
         .unwrap_or_default()
 }
 
@@ -225,19 +220,19 @@ fn def_item(d: &Def, where_: &str, method: bool) -> Item {
     }
 }
 
-/// Items for the cursor; `before` is the text up to it.
-pub fn items(help: &Help, path: &str, text: &str, before: &str) -> (Completion, Vec<Item>) {
-    let ctx = lang::completion_context(before);
+/// Items for the cursor and the imported files consulted for them.
+fn items(help: &Help, path: &str, text: &str, ctx: &Completion) -> (Vec<Item>, HashSet<String>) {
     let mut out: Vec<Item> = Vec::new();
+    let mut imports = HashSet::new();
     let mut seen = HashSet::new();
     let mut push = |out: &mut Vec<Item>, it: Item| {
         if seen.insert(it.label.clone()) {
             out.push(it);
         }
     };
-    match &ctx {
+    match ctx {
         Completion::Nothing => {}
-        Completion::Import { .. } => {
+        Completion::Import { prefix } => {
             for m in lang::modules() {
                 let funcs: Vec<&str> = lang::natives()
                     .iter()
@@ -263,12 +258,14 @@ pub fn items(help: &Help, path: &str, text: &str, before: &str) -> (Completion, 
                 if f == path || !f.ends_with(".lep") {
                     continue;
                 }
-                let Some(rel) = relative_to(dir, &f) else {
-                    continue;
-                };
-                let mut spec = rel.trim_end_matches(".lep").to_string();
-                // A bare name that is also a native module needs ./ for the file.
-                if lang::native_module(&spec).is_some() {
+                let mut spec = relative_to(dir, &f);
+                let stem = spec.strip_suffix(".lep").unwrap();
+                // Preserve the extension when the interpreter would read a
+                // dotted stem as a complete filename.
+                if std::path::Path::new(stem).extension().is_none() {
+                    spec.truncate(stem.len());
+                }
+                if lang::native_module(&spec).is_some() || prefix.starts_with("./") {
                     spec = format!("./{spec}");
                 }
                 push(
@@ -302,6 +299,7 @@ pub fn items(help: &Help, path: &str, text: &str, before: &str) -> (Completion, 
                     }
                 }
                 Some(Module::File(f)) => {
+                    imports.insert(f.clone());
                     for d in file_defs(help, &f) {
                         push(&mut out, def_item(&d, &f, false));
                     }
@@ -318,6 +316,7 @@ pub fn items(help: &Help, path: &str, text: &str, before: &str) -> (Completion, 
                 }
             }
             for f in &sc.files {
+                imports.insert(f.clone());
                 for d in file_defs(help, f) {
                     if !method || matches!(d.kind, DefKind::Function(_)) {
                         push(&mut out, def_item(&d, f, method));
@@ -388,16 +387,21 @@ pub fn items(help: &Help, path: &str, text: &str, before: &str) -> (Completion, 
             }
         }
     }
-    (ctx, out)
+    (out, imports)
 }
 
-/// `b` relative to directory `dir` (both project-relative); `None` if it
-/// would need `..` (the importe would leave the folder).
-fn relative_to(dir: &str, b: &str) -> Option<String> {
-    if dir.is_empty() {
-        return Some(b.to_string());
-    }
-    b.strip_prefix(&format!("{dir}/")).map(str::to_string)
+/// Both paths are already relative to the project root.
+fn relative_to(dir: &str, file: &str) -> String {
+    let dir = dir.split('/').filter(|part| !part.is_empty());
+    let file = file.split('/');
+    let shared = dir
+        .clone()
+        .zip(file.clone())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let mut path = "../".repeat(dir.count() - shared);
+    path.push_str(&file.skip(shared).collect::<Vec<_>>().join("/"));
+    path
 }
 
 fn matches_prefix(label: &str, prefix: &str) -> bool {
@@ -432,15 +436,32 @@ fn prefix_of(ctx: &Completion) -> &str {
     }
 }
 
-/// Prefix the GtkSourceView `refilter` must use: the Expressa token at the
-/// cursor (`lib/a` after `importe "`, not the Gtk word `a` after `/`).
-fn prefix_before_cursor(buffer: &impl IsA<gtk::TextBuffer>) -> Option<String> {
-    let buffer = buffer.as_ref();
-    let cursor = buffer.iter_at_mark(&buffer.get_insert());
-    let (s, _) = buffer.bounds();
-    let before = buffer.text(&s, &cursor, true).to_string();
-    let ctx = lang::completion_context(&before);
-    (ctx != Completion::Nothing).then(|| prefix_of(&ctx).to_string())
+struct CompletionPosition {
+    context: Completion,
+    start: i32,
+}
+
+impl CompletionPosition {
+    fn at_cursor(buffer: &SourceBuffer) -> Self {
+        let cursor = buffer.iter_at_mark(&buffer.get_insert());
+        let before = buffer.text(&buffer.start_iter(), &cursor, true);
+        let context = lang::completion_context(&before);
+        let start = cursor.offset() - prefix_of(&context).chars().count() as i32;
+        Self { context, start }
+    }
+
+    fn same_target(&self, other: &Self) -> bool {
+        self.start == other.start
+            && match (&self.context, &other.context) {
+                (Completion::Module { alias: a, .. }, Completion::Module { alias: b, .. }) => {
+                    a == b
+                }
+                (Completion::Import { .. }, Completion::Import { .. })
+                | (Completion::Method { .. }, Completion::Method { .. })
+                | (Completion::Name { .. }, Completion::Name { .. }) => true,
+                _ => false,
+            }
+    }
 }
 
 // ── Help text ──────────────────────────────────────────────────────────────
@@ -581,6 +602,15 @@ pub fn definition(help: &Help, path: &str, text: &str, line: &str, col: usize) -
 
 // ── GtkSourceView glue ─────────────────────────────────────────────────────
 
+struct CompletionRequest {
+    context: glib::WeakRef<sourceview5::CompletionContext>,
+    store: glib::WeakRef<gio::ListStore>,
+    path: String,
+    position: CompletionPosition,
+    imports: HashSet<String>,
+    all: Vec<Proposal>,
+}
+
 mod imp {
     use super::*;
 
@@ -601,7 +631,8 @@ mod imp {
     #[derive(Default)]
     pub struct Provider {
         pub help: RefCell<Option<Rc<Help>>>,
-        pub all: RefCell<Vec<super::Proposal>>,
+        pub(super) active: Cell<bool>,
+        pub(super) request: RefCell<Option<CompletionRequest>>,
     }
 
     #[glib::object_subclass]
@@ -654,21 +685,10 @@ mod imp {
             let store = gio::ListStore::new::<super::Proposal>();
             // GtkSourceView also starts completion for words independently of
             // is_trigger(). Return before reading or analyzing the document.
-            if context.activation() != sourceview5::CompletionActivation::UserRequested {
-                return Box::pin(std::future::ready(Ok(store.upcast())));
-            }
-            if let (Some(help), Some(buffer)) = (self.help.borrow().clone(), context.buffer()) {
-                let path = (help.path_of)(&buffer).unwrap_or_default();
-                let (s, e) = buffer.bounds();
-                let text = buffer.text(&s, &e, true).to_string();
-                let cursor = buffer.iter_at_mark(&buffer.get_insert());
-                let before = buffer.text(&s, &cursor, true).to_string();
-                let (ctx, list) = super::items(&help, &path, &text, &before);
-                let all: Vec<super::Proposal> =
-                    list.into_iter().map(super::Proposal::new).collect();
-                let prefix = super::prefix_of(&ctx).to_string();
-                super::fill_store(&store, &all, &prefix);
-                *self.all.borrow_mut() = all;
+            if self.active.get()
+                && context.activation() == sourceview5::CompletionActivation::UserRequested
+            {
+                self.obj().populate_request(context, &store, false);
             }
             Box::pin(std::future::ready(Ok(store.upcast())))
         }
@@ -677,14 +697,27 @@ mod imp {
             if context.activation() != sourceview5::CompletionActivation::UserRequested {
                 return;
             }
-            let Some(store) = model.downcast_ref::<gio::ListStore>() else {
+            let (Some(store), Some(buffer)) =
+                (model.downcast_ref::<gio::ListStore>(), context.buffer())
+            else {
                 return;
             };
-            if let Some(prefix) = context
-                .buffer()
-                .and_then(|b| super::prefix_before_cursor(&b))
-            {
-                super::fill_store(store, &self.all.borrow(), &prefix);
+            let position = CompletionPosition::at_cursor(&buffer);
+            let all = {
+                let request = self.request.borrow();
+                let Some(request) = request
+                    .as_ref()
+                    .filter(|request| request.context.upgrade().as_ref() == Some(context))
+                else {
+                    return;
+                };
+                request
+                    .position
+                    .same_target(&position)
+                    .then(|| request.all.clone())
+            };
+            if let Some(all) = all {
+                super::fill_store(store, &all, super::prefix_of(&position.context));
             } else {
                 store.remove_all();
             }
@@ -800,6 +833,57 @@ glib::wrapper! {
     pub struct Provider(ObjectSubclass<imp::Provider>) @implements sourceview5::CompletionProvider;
 }
 
+impl Provider {
+    fn cancel_request(&self) {
+        self.imp().active.set(false);
+        self.imp().request.borrow_mut().take();
+    }
+
+    fn populate_request(
+        &self,
+        context: &sourceview5::CompletionContext,
+        store: &gio::ListStore,
+        refresh: bool,
+    ) {
+        let (Some(help), Some(buffer), Some(view)) = (
+            self.imp().help.borrow().clone(),
+            context.buffer(),
+            context.view(),
+        ) else {
+            return;
+        };
+        if !self.imp().active.get()
+            || !view.is_mapped()
+            || !view.has_focus()
+            || buffer.has_selection()
+        {
+            return;
+        }
+        let path = (help.path_of)(&buffer).unwrap_or_default();
+        let position = CompletionPosition::at_cursor(&buffer);
+        if refresh
+            && !self.imp().request.borrow().as_ref().is_some_and(|request| {
+                request.path == path && request.position.same_target(&position)
+            })
+        {
+            return;
+        }
+        let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), true);
+        let (items, imports) = items(&help, &path, &text, &position.context);
+        let all: Vec<_> = items.into_iter().map(Proposal::new).collect();
+        let prefix = prefix_of(&position.context).to_string();
+        *self.imp().request.borrow_mut() = Some(CompletionRequest {
+            context: context.downgrade(),
+            store: store.downgrade(),
+            path,
+            position,
+            imports,
+            all: all.clone(),
+        });
+        fill_store(store, &all, &prefix);
+    }
+}
+
 fn help_label(markup: &str) -> gtk::Label {
     let l = gtk::Label::new(None);
     l.set_markup(markup);
@@ -816,30 +900,74 @@ pub struct ViewHelp {
     info: gtk::Popover,
     info_label: gtk::Label,
     diag: Box<dyn Fn(&SourceBuffer, i32) -> Option<String>>,
-    completion_open: Cell<bool>,
+    provider: Provider,
+    allow_show: Cell<bool>,
 }
 
 impl ViewHelp {
+    fn completion_open(&self) -> bool {
+        self.provider.imp().active.get()
+    }
+
     pub fn detach(&self) {
+        self.provider.cancel_request();
         self.info.unparent();
     }
 
     /// Close manual help and cancel the current completion context.
     pub fn dismiss(&self, view: &SourceView) -> bool {
-        let had = self.completion_open.get() || self.info.is_visible();
+        let had = self.completion_open() || self.info.is_visible();
+        self.provider.cancel_request();
         self.info.popdown();
         let completion = view.completion();
         // Cancel the pending query as well as hiding the popup.
         completion.block_interactive();
         completion.unblock_interactive();
         completion.hide();
-        self.completion_open.set(false);
         had
     }
 
     pub fn show_completion(&self, view: &SourceView) {
         self.dismiss(view);
+        self.allow_show.set(true);
         view.completion().show();
+        self.allow_show.set(false);
+    }
+
+    pub(crate) fn import_loaded(&self, path: &str) {
+        let model = self
+            .provider
+            .imp()
+            .request
+            .borrow()
+            .as_ref()
+            .and_then(|request| {
+                if !request.imports.contains(path) {
+                    return None;
+                }
+                Some((request.context.upgrade()?, request.store.upgrade()?))
+            });
+        if let Some((context, store)) = model {
+            self.provider.populate_request(&context, &store, true);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_suggestion(&self, label: &str) -> bool {
+        self.provider
+            .imp()
+            .request
+            .borrow()
+            .as_ref()
+            .and_then(|request| request.store.upgrade())
+            .is_some_and(|store| {
+                store.iter::<Proposal>().any(|proposal| {
+                    proposal
+                        .ok()
+                        .and_then(|p| p.item())
+                        .is_some_and(|item| item.label == label)
+                })
+            })
     }
 }
 
@@ -856,6 +984,17 @@ fn fill_store(store: &gio::ListStore, all: &[Proposal], prefix: &str) {
         .cloned()
         .collect();
     store.splice(0, store.n_items(), &matches);
+}
+
+#[cfg(test)]
+pub(crate) fn popup_is_mapped(view: &SourceView) -> bool {
+    std::iter::successors(view.first_child(), |child| child.next_sibling())
+        .filter_map(|child| child.downcast::<gtk::Popover>().ok())
+        .any(|popup| {
+            popup
+                .surface()
+                .is_some_and(|surface| surface.is_mapped() && surface.width() > 0)
+        })
 }
 
 fn cursor_rect(view: &SourceView, dest: &impl IsA<gtk::Widget>) -> gtk::gdk::Rectangle {
@@ -907,14 +1046,18 @@ pub fn attach(
         info: info_pop,
         info_label,
         diag: Box::new(diag),
-        completion_open: Cell::new(false),
+        provider,
+        allow_show: Cell::new(false),
     });
     {
         let weak_vh = Rc::downgrade(&vh);
-        completion.connect_show(move |_| {
-            if let Some(vh) = weak_vh.upgrade() {
+        completion.connect_show(move |completion| {
+            if let Some(vh) = weak_vh.upgrade().filter(|vh| vh.allow_show.get()) {
                 vh.info.popdown();
-                vh.completion_open.set(true);
+                vh.provider.imp().active.set(true);
+            } else {
+                // GTK can emit this internally as the bounds change.
+                completion.stop_signal_emission_by_name("show");
             }
         });
     }
@@ -922,7 +1065,18 @@ pub fn attach(
         let weak_vh = Rc::downgrade(&vh);
         completion.connect_hide(move |_| {
             if let Some(vh) = weak_vh.upgrade() {
-                vh.completion_open.set(false);
+                vh.provider.cancel_request();
+            }
+        });
+    }
+    {
+        let weak_vh = Rc::downgrade(&vh);
+        view.connect_has_focus_notify(move |view| {
+            if let Some(vh) = weak_vh.upgrade()
+                && !view.has_focus()
+                && vh.completion_open()
+            {
+                vh.dismiss(view);
             }
         });
     }
@@ -1042,15 +1196,6 @@ mod tests {
             });
             window.present();
             view.grab_focus();
-            let popup_is_mapped = || {
-                std::iter::successors(view.first_child(), |child| child.next_sibling())
-                    .filter_map(|child| child.downcast::<gtk::Popover>().ok())
-                    .any(|popup| {
-                        popup
-                            .surface()
-                            .is_some_and(|surface| surface.is_mapped() && surface.width() > 0)
-                    })
-            };
             let spin = |duration| {
                 let end = std::time::Instant::now() + duration;
                 while std::time::Instant::now() < end {
@@ -1066,7 +1211,7 @@ mod tests {
             }
             spin(std::time::Duration::from_millis(300));
             assert_eq!(analyses.get(), 0, "typing must not analyze help");
-            assert!(!vh.completion_open.get());
+            assert!(!vh.completion_open());
             assert!(!vh.info.is_visible());
 
             buffer.set_text("esc");
@@ -1077,8 +1222,8 @@ mod tests {
                 analyses.get() > 0,
                 "manual completion must load suggestions"
             );
-            assert!(vh.completion_open.get());
-            assert!(popup_is_mapped());
+            assert!(vh.completion_open());
+            assert!(popup_is_mapped(&view));
             assert!(vh.dismiss(&view));
 
             let mut expected = String::from("esc");
@@ -1100,7 +1245,10 @@ mod tests {
                     analyses.get() > previous,
                     "completion must still work after paste"
                 );
-                assert!(popup_is_mapped(), "suggestions must be shown after paste");
+                assert!(
+                    popup_is_mapped(&view),
+                    "suggestions must be shown after paste"
+                );
                 assert!(vh.dismiss(&view));
             }
 
@@ -1109,21 +1257,25 @@ mod tests {
             buffer.place_cursor(&buffer.start_iter());
             assert!(show_info(&view, &vh, &help));
             assert!(vh.info.is_visible());
-            assert!(!vh.completion_open.get());
+            assert!(!vh.completion_open());
             assert!(vh.dismiss(&view));
             spin(std::time::Duration::from_millis(300));
             assert!(!vh.info.is_visible());
-            assert!(!vh.completion_open.get());
+            assert!(!vh.completion_open());
             vh.detach();
             window.close();
         });
+    }
+
+    fn complete(h: &Help, path: &str, text: &str, before: &str) -> (Vec<Item>, HashSet<String>) {
+        items(h, path, text, &lang::completion_context(before))
     }
 
     #[test]
     fn completion_items() {
         let h = help_with(FILES);
         let text = "importe \"lib/ajuda\"\nm = importe \"mat\"\nsoma = funcao(a, b) { a + b }\n";
-        let (_, it) = items(&h, "main.lep", text, "pi");
+        let (it, _) = complete(&h, "main.lep", text, "pi");
         let pinte = it.iter().find(|i| i.label == "pinte").unwrap();
         assert_eq!(
             pinte.import,
@@ -1141,7 +1293,7 @@ mod tests {
         let limpe = it.iter().find(|i| i.label == "limpe_tela").unwrap();
         assert_eq!(limpe.cursor, 12, "no parameters: cursor after ()");
 
-        let (_, it) = items(&h, "main.lep", text, "x = m::");
+        let (it, _) = complete(&h, "main.lep", text, "x = m::");
         let l = labels(&it);
         assert!(
             l.contains(&"raiz")
@@ -1150,7 +1302,7 @@ mod tests {
                 && l.contains(&"pi"),
             "{l:?}"
         );
-        let (_, it) = items(&h, "main.lep", text, "lista.");
+        let (it, _) = complete(&h, "main.lep", text, "lista.");
         let l = labels(&it);
         assert!(
             l.contains(&"tamanho")
@@ -1165,19 +1317,42 @@ mod tests {
             "the receiver is the only parameter"
         );
 
-        let (_, it) = items(&h, "main.lep", text, "importe \"");
+        let (it, _) = complete(&h, "main.lep", text, "importe \"");
         let l = labels(&it);
         assert!(l.contains(&"tela") && l.contains(&"lib/ajuda") && l.contains(&"./matriz"));
         assert!(!l.contains(&"main"), "not the file itself");
-        let (_, it) = items(&h, "lib/x.lep", "", "importe \"");
+        let (it, _) = complete(&h, "lib/x.lep", "", "importe \"");
         assert!(
             labels(&it).contains(&"ajuda"),
             "relative to the file's folder"
         );
-        assert!(items(&h, "main.lep", text, "x = \"te").1.is_empty());
+        assert!(complete(&h, "main.lep", text, "x = \"te").0.is_empty());
 
-        let (_, it) = items(&h, "main.lep", text, r#"importe "lib/a"#);
+        let (it, _) = complete(&h, "main.lep", text, r#"importe "lib/a"#);
         assert!(labels(&it).contains(&"lib/ajuda"));
+    }
+
+    #[test]
+    fn imported_names_follow_program_structure_and_paths_cross_folders() {
+        let h = help_with(&[
+            (
+                "lib/ajuda.lep",
+                "  dobro = funcao(x) {\n  local = x\n  local * 2\n}\n",
+            ),
+            ("outra/ajuda.v2.lep", ""),
+            ("turma/main.lep", ""),
+        ]);
+        let source = "lib = importe \"../lib/ajuda\"\nlib::";
+        let (exports, imports) = complete(&h, "turma/main.lep", source, source);
+        assert_eq!(labels(&exports), ["dobro"]);
+        assert_eq!(exports[0].params, "(x)");
+        assert!(imports.contains("lib/ajuda.lep"));
+
+        let (paths, _) = complete(&h, "turma/main.lep", "", "importe \"../");
+        let paths = labels(&paths);
+        assert!(paths.contains(&"../lib/ajuda"));
+        assert!(paths.contains(&"../outra/ajuda.v2.lep"));
+        assert!(!paths.contains(&"main"));
     }
 
     #[test]

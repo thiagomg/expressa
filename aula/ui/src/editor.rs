@@ -17,6 +17,11 @@ use crate::*;
 
 // ── Help backed by the open tabs and the server ───────────────────────────
 
+pub(crate) enum HelpFile {
+    Loading(Rc<()>),
+    Ready(String),
+}
+
 pub(crate) fn make_help(ui: &UiRc) -> Rc<Help> {
     let w1: Weak<RefCell<Ui>> = Rc::downgrade(ui);
     let w2 = w1.clone();
@@ -28,34 +33,46 @@ pub(crate) fn make_help(ui: &UiRc) -> Rc<Help> {
             if let Some((d, _)) = u.docs.iter().find(|(d, _)| d.name() == path) {
                 return Some(d.text());
             }
-            if let Some(hit) = u.file_cache.borrow().get(path) {
-                return hit.clone();
+            if let Some(entry) = u.file_cache.borrow().get(path) {
+                return match entry {
+                    HelpFile::Ready(text) => Some(text.clone()),
+                    HelpFile::Loading(_) => None,
+                };
             }
-            // On a server, fetch it in the background: this hover goes
-            // without, the next one finds it in the cache.
-            u.file_cache.borrow_mut().insert(path.to_string(), None);
+            let request = Rc::new(());
+            u.file_cache
+                .borrow_mut()
+                .insert(path.to_string(), HelpFile::Loading(request.clone()));
             let (files, projeto, rel) = (u.files.clone(), u.project.clone(), path.to_string());
-            let epoch = u.project_epoch;
             drop(u);
-            let p = projeto.clone();
             let r = rel.clone();
-            em_segundo_plano(
+            async_result(
                 &ui,
-                move || files.current_text(&p, &r).map(|s| s.map(|snap| snap.text)),
+                "",
+                false,
+                move || {
+                    files
+                        .current_text(&projeto, &r)
+                        .map(|s| s.map(|snap| snap.text))
+                },
                 move |ui, resultado| {
-                    let u = ui.borrow();
-                    if u.project_epoch != epoch {
-                        return;
-                    }
-                    match resultado {
-                        Ok(texto) => {
-                            u.file_cache.borrow_mut().insert(rel, texto);
+                    let views = {
+                        let u = ui.borrow();
+                        let mut cache = u.file_cache.borrow_mut();
+                        // A refresh or save may have invalidated this read.
+                        if !matches!(cache.get(&rel), Some(HelpFile::Loading(id)) if Rc::ptr_eq(id, &request))
+                        {
+                            return;
                         }
-                        // A transport failure must not stick: the placeholder
-                        // would disable hover until the next tree refresh.
-                        Err(_) => {
-                            u.file_cache.borrow_mut().remove(&rel);
-                        }
+                        let Ok(Some(texto)) = resultado else {
+                            cache.remove(&rel);
+                            return;
+                        };
+                        cache.insert(rel.clone(), HelpFile::Ready(texto));
+                        u.docs.iter().map(|(_, vh)| vh.clone()).collect::<Vec<_>>()
+                    };
+                    for vh in views {
+                        vh.import_loaded(&rel);
                     }
                 },
             );

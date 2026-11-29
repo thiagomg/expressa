@@ -873,7 +873,10 @@ pub(crate) fn mostrar_arvore(
             .filter(|e| !e.is_dir)
             .map(|e| e.path.clone())
             .collect();
-        u.file_cache.borrow_mut().clear();
+        u.file_cache.borrow_mut().retain(|path, entry| {
+            matches!(entry, crate::editor::HelpFile::Loading(_))
+                && (err.is_some() || u.project_files.contains(path))
+        });
     }
     preencher_arvore(ui, projeto, entries);
     ui.borrow().tree.expand_all();
