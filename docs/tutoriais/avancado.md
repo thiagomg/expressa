@@ -484,15 +484,3 @@ O operador `%` calcula o resto da divisão. O teste `n % 2 == 0` retorna `verdad
 Para ver uma função que retorna outra função e preserva valores do contexto em que foi criada (uma *closure*), consulte: `../../exemplos/linguagem/closures.lep`.
 
 **Desafio:** filtre as notas `>= 7` de `[5, 8, 6, 9]`.
-
----
-
-## O que mais?
-
-| O que | Onde |
-|---|---|
-| jogos | `../../exemplos/jogos/` (Termo, Forca, Conway, adivinhe) |
-| diário, agenda CSV, calculadora | `../../exemplos/programas/` |
-| referência de cada função | [manual](../manual.md) · expressa-aula **F1** · `ajuda("escreva")` |
-| resumo da sintaxe e das funções | [folha-de-consulta.md](../folha-de-consulta.md) |
-| regras detalhadas da linguagem | [especificacao-linguagem.md](../especificacao-linguagem.md) |

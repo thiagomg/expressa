@@ -4,11 +4,18 @@
 pub enum Inline {
     Text(String),
     Bold(String),
+    Italic(String),
     Code(String),
     Link { text: String, href: String },
 }
 
 type TableRow = Vec<Vec<Inline>>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListItem {
+    pub marcador: String,
+    pub texto: Vec<Inline>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Block {
@@ -22,7 +29,7 @@ pub enum Block {
         text: String,
     },
     Quote(Vec<Inline>),
-    List(Vec<Vec<Inline>>),
+    List(Vec<ListItem>),
     Table {
         headers: TableRow,
         rows: Vec<TableRow>,
@@ -67,7 +74,11 @@ pub fn chapters(blocks: &[Block]) -> Vec<Chapter> {
 
 /// Blocks of chapter `i`, until the next chapter (or the end).
 pub fn chapter_span(chapters: &[Chapter], i: usize, nblocks: usize) -> std::ops::Range<usize> {
-    let start = chapters.get(i).map(|c| c.index).unwrap_or(0);
+    let start = if i == 0 {
+        0
+    } else {
+        chapters.get(i).map_or(nblocks, |c| c.index)
+    };
     let end = chapters.get(i + 1).map(|c| c.index).unwrap_or(nblocks);
     start.min(nblocks)..end.min(nblocks)
 }
@@ -141,10 +152,13 @@ pub fn parse(src: &str) -> Vec<Block> {
             out.push(Block::Table { headers, rows });
             continue;
         }
-        if is_list_item(trimmed) {
+        if list_item(trimmed).is_some() {
             let mut items = Vec::new();
-            while i < lines.len() && is_list_item(lines[i].trim()) {
-                items.push(inlines(list_text(lines[i].trim())));
+            while let Some((marcador, texto)) = lines.get(i).and_then(|s| list_item(s.trim())) {
+                items.push(ListItem {
+                    marcador: marcador.to_string(),
+                    texto: inlines(texto),
+                });
                 i += 1;
             }
             out.push(Block::List(items));
@@ -159,7 +173,7 @@ pub fn parse(src: &str) -> Vec<Block> {
                 || t.starts_with("```")
                 || t.starts_with("> ")
                 || t == "---"
-                || is_list_item(t)
+                || list_item(t).is_some()
                 || is_table_row(t)
             {
                 break;
@@ -198,24 +212,15 @@ fn heading(line: &str) -> Option<(u32, String)> {
     Some((n, rest.to_string()))
 }
 
-fn is_list_item(line: &str) -> bool {
-    line.starts_with("- ") || line.starts_with("* ") || numbered_list(line).is_some()
-}
-
-fn numbered_list(line: &str) -> Option<&str> {
-    let (num, rest) = line.split_once('.')?;
-    if num.chars().all(|c| c.is_ascii_digit()) && rest.starts_with(' ') {
-        Some(rest.trim_start())
-    } else {
-        None
-    }
-}
-
-fn list_text(line: &str) -> &str {
-    if let Some(r) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
-        r
-    } else {
-        numbered_list(line).unwrap_or(line)
+fn list_item(line: &str) -> Option<(&str, &str)> {
+    let (marcador, texto) = line.split_once(' ')?;
+    match marcador {
+        "-" | "*" | "+" => Some(("•", texto.trim_start())),
+        _ => {
+            let numero = marcador.strip_suffix(['.', ')'])?;
+            (!numero.is_empty() && numero.len() <= 9 && numero.bytes().all(|b| b.is_ascii_digit()))
+                .then(|| (marcador, texto.trim_start()))
+        }
     }
 }
 
@@ -272,6 +277,15 @@ pub fn inlines(s: &str) -> Vec<Inline> {
                 i += 2;
             }
             out.push(Inline::Bold(bold));
+        } else if chars[i] == '*'
+            && let Some(fim) = chars[i + 1..].iter().position(|&c| c == '*')
+            && fim > 0
+            && !chars[i + 1].is_whitespace()
+            && !chars[i + fim].is_whitespace()
+        {
+            push_buf(&mut buf, &mut out);
+            out.push(Inline::Italic(chars[i + 1..i + fim + 1].iter().collect()));
+            i += fim + 2;
         } else if chars[i] == '[' {
             if let Some((text, href, next)) = parse_link(&chars, i) {
                 push_buf(&mut buf, &mut out);

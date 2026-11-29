@@ -1,7 +1,10 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod code_view;
+mod format;
+mod leitura;
 mod markdown;
+mod pesquisa;
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -18,7 +21,6 @@ use gtk::{
 };
 
 use code_view::{CODE_BLOCK_TAG, CodeView};
-use markdown::{Block, Inline};
 
 const APP_ID: &str = "dev.expressa.tutorial";
 const LIVROS: [(&str, &str, &str); 3] = [
@@ -92,8 +94,10 @@ fn build_ui(app: &Application) {
         tabs.append_page(&page, Some(&lab));
         navegacao.borrow_mut().push(indice);
     }
+    pesquisa::instalar(&win, &outer, &tabs, Rc::clone(&navegacao));
     outer.append(&tabs);
     win.set_child(Some(&outer));
+    leitura::instalar(&win, &tabs, navegacao);
     win.present();
 }
 
@@ -114,6 +118,9 @@ fn tutorial_dir() -> Option<PathBuf> {
             return Some(p);
         }
     }
+    let raiz = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let raiz = raiz.canonicalize().unwrap_or(raiz);
+    let dev = raiz.join("docs/tutoriais");
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
@@ -122,12 +129,14 @@ fn tutorial_dir() -> Option<PathBuf> {
                 return Some(cand);
             }
         }
+        if dir.starts_with(&raiz) && dev.join("basico.md").is_file() {
+            return Some(dev);
+        }
     }
     let share = PathBuf::from("/usr/share/expressa/docs/tutoriais");
     if share.join("basico.md").is_file() {
         return Some(share);
     }
-    let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/tutoriais");
     if dev.join("basico.md").is_file() {
         return Some(dev);
     }
@@ -244,7 +253,9 @@ fn avisar(widget: &gtk::Widget, texto: &str) {
 
 struct Navegacao {
     lista: gtk::glib::WeakRef<ListBox>,
+    vista: gtk::glib::WeakRef<CodeView>,
     capitulos: Rc<Vec<markdown::Chapter>>,
+    blocos: Rc<Vec<markdown::Block>>,
 }
 
 impl Navegacao {
@@ -252,12 +263,51 @@ impl Navegacao {
         let Some(indice) = self.capitulos.iter().position(|c| c.ancora() == ancora) else {
             return;
         };
+        self.selecionar_capitulo(indice);
+    }
+
+    fn selecionar_capitulo(&self, indice: usize) {
         if let Some(lista) = self.lista.upgrade()
             && let Some(linha) = lista.row_at_index(indice as i32)
         {
             lista.select_row(Some(&linha));
+            let linha = linha.downgrade();
+            lista.add_tick_callback(move |lista, _| {
+                use gtk::glib::ControlFlow::{Break, Continue};
+                let Some(linha) = linha.upgrade() else {
+                    return Break;
+                };
+                if lista.selected_row().as_ref() != Some(&linha) {
+                    return Break;
+                }
+                if linha.height() <= 0 {
+                    return Continue;
+                }
+                if let (Some(ajuste), Some(area)) =
+                    (lista.adjustment(), linha.compute_bounds(lista))
+                {
+                    ajuste.clamp_page(f64::from(area.y()), f64::from(area.y() + area.height()));
+                }
+                Break
+            });
         }
     }
+
+    fn blocos_do_capitulo(&self, indice: usize) -> &[markdown::Block] {
+        let faixa = markdown::chapter_span(&self.capitulos, indice, self.blocos.len());
+        &self.blocos[faixa]
+    }
+}
+
+fn rolar_para(view: &CodeView, it: &gtk::TextIter, alinhamento: f64) {
+    let buffer = view.buffer();
+    let mark = buffer.mark("posicao-leitura").expect("marca de rolagem");
+    buffer.move_mark(&mark, it);
+    let inicio = it.is_start();
+    if inicio && let Some(ajuste) = view.vadjustment() {
+        ajuste.set_value(ajuste.lower());
+    }
+    view.scroll_to_mark(&mark, 0.0, !inicio, 0.0, alinhamento);
 }
 
 fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navegacao) {
@@ -286,9 +336,11 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navega
         .vexpand(true)
         .child(&list)
         .build();
+    list.set_adjustment(Some(&list_scroll.vadjustment()));
 
     let buffer = TextBuffer::new(None);
     install_tags(&buffer);
+    buffer.create_mark(Some("posicao-leitura"), &buffer.start_iter(), true);
 
     let view: CodeView = gtk::glib::Object::builder()
         .property("buffer", &buffer)
@@ -312,7 +364,7 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navega
         .build();
 
     let chapters = Rc::new(chapters);
-    let links: Rc<RefCell<Vec<(i32, i32, String)>>> = Rc::new(RefCell::new(Vec::new()));
+    let links = Rc::new(RefCell::new(Vec::<format::Link>::new()));
     let mostrado = Rc::new(Cell::new(None));
     let show = {
         let buffer = buffer.clone();
@@ -327,17 +379,18 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navega
             }
             mostrado.set(Some(i));
             let span = markdown::chapter_span(&chapters, i, blocks.len());
-            let slice = if span.is_empty() {
-                blocks.as_slice()
-            } else {
-                &blocks[span]
-            };
-            buffer.set_text("");
-            let mut achados = Vec::new();
-            fill_buffer(&buffer, slice, &mut achados);
-            *links.borrow_mut() = achados;
+            let texto = format::capitulo(&blocks[span]);
+            buffer.set_text(&texto.texto);
+            for (tag, intervalo) in texto.estilos {
+                buffer.apply_tag_by_name(
+                    tag,
+                    &buffer.iter_at_offset(intervalo.start),
+                    &buffer.iter_at_offset(intervalo.end),
+                );
+            }
+            *links.borrow_mut() = texto.links;
             if let Some(view) = view.upgrade() {
-                view.scroll_to_iter(&mut buffer.start_iter(), 0.0, true, 0.0, 0.0);
+                rolar_para(&view, &buffer.start_iter(), 0.0);
             }
         }
     };
@@ -377,8 +430,8 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navega
             let href = links
                 .borrow()
                 .iter()
-                .find(|(inicio, fim, _)| off >= *inicio && off < *fim)
-                .map(|(_, _, href)| href.clone());
+                .find(|link| link.intervalo.contains(&off))
+                .map(|link| link.destino.clone());
             if let Some(href) = href {
                 gesto.set_state(gtk::EventSequenceState::Claimed);
                 abrir(&href, view.upcast_ref());
@@ -400,7 +453,9 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navega
         paned,
         Navegacao {
             lista: list.downgrade(),
+            vista: view.downgrade(),
             capitulos: chapters,
+            blocos: blocks,
         },
     )
 }
@@ -441,6 +496,23 @@ fn install_tags(buffer: &TextBuffer) {
         t.set_right_margin(30);
     });
     tag("bold", |t| t.set_weight(700));
+    tag("italic", |t| t.set_style(pango::Style::Italic));
+    tag("list", |t| {
+        t.set_left_margin(48);
+        t.set_indent(-28);
+        let mut tabs = pango::TabArray::new(1, true);
+        tabs.set_tab(0, pango::TabAlign::Left, 28);
+        t.set_tabs(Some(&tabs));
+    });
+    tag("table-heading", |t| {
+        t.set_weight(700);
+        t.set_scale(0.9);
+    });
+    tag("table-lead", |t| {
+        t.set_weight(700);
+        t.set_pixels_above_lines(6);
+    });
+    tag("table-value", |t| t.set_left_margin(32));
     tag("quote", |t| {
         t.set_style(pango::Style::Italic);
         t.set_left_margin(18);
@@ -457,104 +529,28 @@ fn install_tags(buffer: &TextBuffer) {
     });
 }
 
-fn fill_buffer(buffer: &TextBuffer, blocks: &[Block], links: &mut Vec<(i32, i32, String)>) {
-    for block in blocks {
-        match block {
-            Block::Heading { level, text } => {
-                let tag = match level {
-                    1 => "h1",
-                    2 => "h2",
-                    _ => "h3",
-                };
-                let start = buffer.end_iter().offset();
-                insert_inlines(buffer, &markdown::inlines(text), links);
-                buffer.apply_tag_by_name(tag, &buffer.iter_at_offset(start), &buffer.end_iter());
-                buffer.insert(&mut buffer.end_iter(), "\n");
-            }
-            Block::Paragraph(xs) => {
-                insert_inlines(buffer, xs, links);
-                buffer.insert(&mut buffer.end_iter(), "\n\n");
-            }
-            Block::Quote(xs) => {
-                let start = buffer.end_iter().offset();
-                insert_inlines(buffer, xs, links);
-                let a = buffer.iter_at_offset(start);
-                let b = buffer.end_iter();
-                buffer.apply_tag_by_name("quote", &a, &b);
-                buffer.insert(&mut buffer.end_iter(), "\n\n");
-            }
-            Block::Code { text, .. } => {
-                let start = buffer.end_iter().offset();
-                buffer.insert(&mut buffer.end_iter(), text);
-                buffer.insert(&mut buffer.end_iter(), "\n");
-                let a = buffer.iter_at_offset(start);
-                let b = buffer.end_iter();
-                buffer.apply_tag_by_name(CODE_BLOCK_TAG, &a, &b);
-                buffer.insert(&mut buffer.end_iter(), "\n");
-            }
-            Block::List(items) => {
-                for it in items {
-                    buffer.insert(&mut buffer.end_iter(), "• ");
-                    insert_inlines(buffer, it, links);
-                    buffer.insert(&mut buffer.end_iter(), "\n");
-                }
-                buffer.insert(&mut buffer.end_iter(), "\n");
-            }
-            Block::Table { headers, rows } => {
-                let mut insert_row = |cols: &[Vec<Inline>], header| {
-                    let start = buffer.end_iter().offset();
-                    for (i, cell) in cols.iter().enumerate() {
-                        if i > 0 {
-                            buffer.insert(&mut buffer.end_iter(), "  ·  ");
-                        }
-                        insert_inlines(buffer, cell, links);
-                    }
-                    if header {
-                        buffer.apply_tag_by_name(
-                            "bold",
-                            &buffer.iter_at_offset(start),
-                            &buffer.end_iter(),
-                        );
-                    }
-                    buffer.insert(&mut buffer.end_iter(), "\n");
-                };
-                insert_row(headers, true);
-                for row in rows {
-                    insert_row(row, false);
-                }
-                buffer.insert(&mut buffer.end_iter(), "\n");
-            }
-            Block::Hr => {
-                insert_tagged(buffer, "────────", "hr");
-                buffer.insert(&mut buffer.end_iter(), "\n\n");
-            }
-        }
-    }
+fn install_css() {
+    let css = CssProvider::new();
+    css.load_from_data(
+        r#"
+window {
+    background: #fafafa;
+    color: #222;
 }
-
-fn insert_tagged(buffer: &TextBuffer, text: &str, tag: &str) {
-    let start = buffer.end_iter().offset();
-    buffer.insert(&mut buffer.end_iter(), text);
-    let a = buffer.iter_at_offset(start);
-    let b = buffer.end_iter();
-    buffer.apply_tag_by_name(tag, &a, &b);
+textview.tutorial-body,
+textview.tutorial-body text {
+    font-size: 12pt;
+    background: #fafafa;
+    color: #222;
 }
-
-fn insert_inlines(buffer: &TextBuffer, xs: &[Inline], links: &mut Vec<(i32, i32, String)>) {
-    for x in xs {
-        match x {
-            Inline::Text(s) => buffer.insert(&mut buffer.end_iter(), s),
-            Inline::Bold(s) => insert_tagged(buffer, s, "bold"),
-            Inline::Code(s) => insert_tagged(buffer, s, "code"),
-            Inline::Link { text, href } => {
-                let inicio = buffer.end_iter().offset();
-                insert_tagged(buffer, text, "link");
-                let fim = buffer.end_iter().offset();
-                if fim > inicio {
-                    links.push((inicio, fim, href.clone()));
-                }
-            }
-        }
+        "#,
+    );
+    if let Some(display) = gdk::Display::default() {
+        gtk::style_context_add_provider_for_display(
+            &display,
+            &css,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
     }
 }
 
@@ -615,30 +611,5 @@ mod tests {
             destino_do_link("pasta/basico.md", 0),
             Destino::Arquivo("pasta/basico.md")
         ));
-    }
-}
-
-fn install_css() {
-    let css = CssProvider::new();
-    css.load_from_data(
-        r#"
-window {
-    background: #fafafa;
-    color: #222;
-}
-textview.tutorial-body,
-textview.tutorial-body text {
-    font-size: 12pt;
-    background: #fafafa;
-    color: #222;
-}
-        "#,
-    );
-    if let Some(display) = gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &css,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
     }
 }

@@ -294,35 +294,3 @@ expressa exemplos/jogos/forca.lep ESCOLA
 Esse comando parte da pasta que contém `exemplos/`.
 
 No expressa-aula, use o campo **Argumentos** para passar a palavra ao programa.
-
----
-
-## Se der erro
-
-A mensagem de erro indica o arquivo e a linha em que o problema ocorreu. No expressa-aula, clique na mensagem para ir até essa linha.
-
-Erros comuns no começo:
-
-- aspas só de um lado: `"Olá`
-- `escreva(Olá)` sem aspas — a linguagem acha que `Olá` é um nome
-- `se nota > 7` sem `{` ou `inicio` no bloco
-- `notas[-1]` — não existe; o primeiro é `notas[0]`
-- uma conta dividida em duas linhas, como `total = 10 +` e `5` na linha de baixo — a linha termina o comando; para quebrar uma conta, coloque-a entre parênteses
-- dois comandos na mesma linha — escreva um comando por linha
-
----
-
-## Depois
-
-| O que | Onde |
-|--------|------|
-| texto (separe, maiúscula) | `../../exemplos/texto/saudacao.lep` |
-| média, mediana e moda | `../../exemplos/escola/estatistica.lep` |
-| gravar arquivo | `../../exemplos/programas/diario.lep` |
-| conta de caderno (Bhaskara, juros) | `../../exemplos/escola/` |
-| Termo, Forca, Conway, tartaruga | `../../exemplos/jogos/` |
-| lista de funções | REPL: `modulos()` / `funcoes()` / `ajuda("escreva")` · expressa-aula: **F1** · [manual](../manual.md) |
-
-A [folha de consulta](../folha-de-consulta.md) reúne a sintaxe e os nomes mais usados. Consulte quando precisar lembrar como usar `tamanho`, `contem` ou `para`, por exemplo.
-
-Depois de concluir os capítulos 1 a 8 e experimentar um dos projetos, siga para o [tutorial avançado](avancado.md).
