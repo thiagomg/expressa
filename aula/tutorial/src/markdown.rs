@@ -9,7 +9,26 @@ pub enum Inline {
     Link { text: String, href: String },
 }
 
+impl Inline {
+    pub fn texto(&self) -> &str {
+        match self {
+            Self::Text(texto)
+            | Self::Bold(texto)
+            | Self::Italic(texto)
+            | Self::Code(texto)
+            | Self::Link { text: texto, .. } => texto,
+        }
+    }
+}
+
 type TableRow = Vec<Vec<Inline>>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alinhamento {
+    Esquerda,
+    Centro,
+    Direita,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ListItem {
@@ -32,6 +51,7 @@ pub enum Block {
     List(Vec<ListItem>),
     Table {
         headers: TableRow,
+        alinhamentos: Vec<Alinhamento>,
         rows: Vec<TableRow>,
     },
     Hr,
@@ -141,15 +161,24 @@ pub fn parse(src: &str) -> Vec<Block> {
             out.push(Block::Quote(inlines(&text)));
             continue;
         }
-        if is_table_row(trimmed) && i + 1 < lines.len() && is_table_sep(lines[i + 1].trim()) {
-            let headers = split_row(trimmed);
+        if let Some((headers, alinhamentos)) = table_header(&lines, i) {
             i += 2;
             let mut rows = Vec::new();
-            while i < lines.len() && is_table_row(lines[i].trim()) {
-                rows.push(split_row(lines[i].trim()));
+            while let Some(celulas) = lines.get(i).and_then(|linha| table_body(linha.trim())) {
+                let mut row: TableRow = celulas
+                    .iter()
+                    .take(headers.len())
+                    .map(|celula| inlines(celula.trim()))
+                    .collect();
+                row.resize_with(headers.len(), Vec::new);
+                rows.push(row);
                 i += 1;
             }
-            out.push(Block::Table { headers, rows });
+            out.push(Block::Table {
+                headers,
+                alinhamentos,
+                rows,
+            });
             continue;
         }
         if list_item(trimmed).is_some() {
@@ -174,7 +203,7 @@ pub fn parse(src: &str) -> Vec<Block> {
                 || t.starts_with("> ")
                 || t == "---"
                 || list_item(t).is_some()
-                || is_table_row(t)
+                || table_header(&lines, i).is_some()
             {
                 break;
             }
@@ -185,8 +214,7 @@ pub fn parse(src: &str) -> Vec<Block> {
             i += 1;
         }
         if para.is_empty() {
-            // `#` sozinho, ou `| a |` sem a linha `|---|`, não é título nem
-            // tabela. Sem avançar, o laço externo revê a mesma linha.
+            // Um marcador isolado pode parecer o início de outro bloco.
             out.push(Block::Paragraph(inlines(lines[inicio].trim())));
             i = inicio + 1;
         } else {
@@ -224,22 +252,80 @@ fn list_item(line: &str) -> Option<(&str, &str)> {
     }
 }
 
-fn is_table_row(line: &str) -> bool {
-    line.starts_with('|') && line.ends_with('|') && line.len() > 1
+fn table_header(linhas: &[&str], i: usize) -> Option<(TableRow, Vec<Alinhamento>)> {
+    let linha = linhas.get(i)?.trim();
+    let separador = linhas.get(i + 1)?.trim();
+    if !linha.contains('|') || !separador.contains('-') {
+        return None;
+    }
+    let colunas = split_cells(linha)?;
+    let alinhamentos = split_cells(separador)?
+        .iter()
+        .map(|celula| table_alignment(celula.trim()))
+        .collect::<Option<Vec<_>>>()?;
+    (colunas.len() == alinhamentos.len()).then(|| {
+        (
+            colunas
+                .iter()
+                .map(|celula| inlines(celula.trim()))
+                .collect(),
+            alinhamentos,
+        )
+    })
 }
 
-fn is_table_sep(line: &str) -> bool {
-    is_table_row(line)
-        && line
-            .chars()
-            .all(|c| c == '|' || c == '-' || c == ':' || c == ' ')
+fn table_alignment(celula: &str) -> Option<Alinhamento> {
+    let esquerda = celula.starts_with(':');
+    let direita = celula.ends_with(':');
+    let tracos = celula.strip_prefix(':').unwrap_or(celula);
+    let tracos = tracos.strip_suffix(':').unwrap_or(tracos);
+    if tracos.is_empty() || !tracos.bytes().all(|b| b == b'-') {
+        return None;
+    }
+    Some(match (esquerda, direita) {
+        (true, true) => Alinhamento::Centro,
+        (false, true) => Alinhamento::Direita,
+        _ => Alinhamento::Esquerda,
+    })
 }
 
-fn split_row(line: &str) -> TableRow {
-    line[1..line.len() - 1]
-        .split('|')
-        .map(|c| inlines(c.trim()))
-        .collect()
+fn table_body(linha: &str) -> Option<Vec<String>> {
+    if linha.starts_with("> ")
+        || linha.starts_with('#')
+        || linha.starts_with("```")
+        || list_item(linha).is_some()
+    {
+        return None;
+    }
+    split_cells(linha)
+}
+
+fn split_cells(linha: &str) -> Option<Vec<String>> {
+    let sem_borda = linha.strip_prefix('|');
+    let mut tem_barra = sem_borda.is_some();
+    let mut chars = sem_borda.unwrap_or(linha).chars().peekable();
+    let mut celulas = Vec::new();
+    let mut celula = String::new();
+    let mut borda_final = false;
+    while let Some(c) = chars.next() {
+        borda_final = c == '|';
+        if borda_final {
+            tem_barra = true;
+            celulas.push(std::mem::take(&mut celula));
+        } else if c == '\\' && chars.peek() == Some(&'|') {
+            chars.next();
+            celula.push('|');
+        } else {
+            celula.push(c);
+            if c == '\\' && chars.peek() == Some(&'\\') {
+                celula.push(chars.next().expect("barra invertida"));
+            }
+        }
+    }
+    if !borda_final {
+        celulas.push(celula);
+    }
+    tem_barra.then_some(celulas)
 }
 
 pub fn inlines(s: &str) -> Vec<Inline> {
@@ -372,6 +458,33 @@ mod tests {
         for ancora in ["erros", "importe-matriz"] {
             assert!(chapters.iter().any(|c| c.ancora() == ancora));
         }
+    }
+
+    #[test]
+    fn tabela_preserva_celulas_vazias_barras_escapadas_e_alinhamento() {
+        let blocos = parse(
+            "Nome | Expressão | Valor\n:--- | :---: | ---:\n| | `a \\| b` | 2 |\nOutro |\n## Depois | seção",
+        );
+        let [
+            Block::Table {
+                alinhamentos, rows, ..
+            },
+            Block::Heading { .. },
+        ] = blocos.as_slice()
+        else {
+            panic!("tabela esperada");
+        };
+        assert_eq!(
+            alinhamentos,
+            &[
+                Alinhamento::Esquerda,
+                Alinhamento::Centro,
+                Alinhamento::Direita
+            ]
+        );
+        assert!(rows[0][0].is_empty());
+        assert_eq!(rows[0][1], [Inline::Code("a | b".into())]);
+        assert!(rows[1][1].is_empty() && rows[1][2].is_empty());
     }
 
     #[test]

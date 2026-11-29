@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::{CodeView, LIVROS, Navegacao, rolar_para};
+use crate::{CodeView, LIVROS, Navegacao};
 
 struct Posicao<'a> {
     pagina: usize,
@@ -72,7 +72,7 @@ pub fn instalar(
                 }
                 let buffer = view.buffer();
                 let iter = buffer.iter_at_offset(caractere.min(buffer.char_count()));
-                rolar_para(view, &iter, 0.0);
+                view.rolar_para(&iter, 0.0);
                 glib::ControlFlow::Break
             });
         }

@@ -1,23 +1,31 @@
 use std::ops::Range;
 
 use crate::code_view::CODE_BLOCK_TAG;
-use crate::markdown::{self, Block, Inline};
+use crate::markdown::{self, Alinhamento, Block, Inline};
 
 pub struct Link {
     pub intervalo: Range<i32>,
     pub destino: String,
 }
 
+pub struct LinhaTabela<'a> {
+    pub intervalo: Range<i32>,
+    pub celulas: Vec<(&'a [Inline], Range<i32>)>,
+    pub alinhamentos: &'a [Alinhamento],
+    pub indice: usize,
+}
+
 #[derive(Default)]
-pub struct Texto {
+pub struct Texto<'a> {
     pub texto: String,
     pub estilos: Vec<(&'static str, Range<i32>)>,
     pub links: Vec<Link>,
     pub codigo_expressa: Vec<Range<i32>>,
+    pub linhas_tabela: Vec<LinhaTabela<'a>>,
     posicao: i32,
 }
 
-impl Texto {
+impl<'a> Texto<'a> {
     fn inserir(&mut self, texto: &str) {
         self.texto.push_str(texto);
         self.posicao += texto.chars().count() as i32;
@@ -54,45 +62,41 @@ impl Texto {
         }
     }
 
-    fn tabela(&mut self, cabecalhos: &[Vec<Inline>], linhas: &[Vec<Vec<Inline>>]) {
-        let inicio = self.posicao;
-        for (i, celula) in cabecalhos.iter().enumerate() {
-            if i > 0 {
-                self.inserir("  /  ");
-            }
-            self.inlines(celula);
-        }
-        self.inserir("\n");
-        self.aplicar("table-heading", inicio);
-
-        for linha in linhas {
-            let Some((rotulo, valores)) = linha.split_first() else {
-                continue;
-            };
+    fn tabela(
+        &mut self,
+        cabecalhos: &'a [Vec<Inline>],
+        alinhamentos: &'a [Alinhamento],
+        linhas: &'a [Vec<Vec<Inline>>],
+    ) {
+        let linhas = std::iter::once(cabecalhos).chain(linhas.iter().map(Vec::as_slice));
+        for (indice, linha) in linhas.enumerate() {
             let inicio = self.posicao;
-            self.inlines(rotulo);
-            self.inserir("\n");
-            self.aplicar("table-lead", inicio);
-
-            for (i, celula) in valores.iter().enumerate() {
-                let inicio = self.posicao;
-                if cabecalhos.len() > 2
-                    && let Some(rotulo) = cabecalhos.get(i + 1)
-                    && !rotulo.is_empty()
-                {
-                    self.inlines(rotulo);
-                    self.inserir(": ");
+            // A tab reserves the character position of the GTK row anchor.
+            self.inserir("\t");
+            let mut celulas = Vec::with_capacity(linha.len());
+            for (i, trechos) in linha.iter().enumerate() {
+                if i > 0 {
+                    self.inserir("\t");
                 }
-                self.inlines(celula);
-                self.inserir("\n");
-                self.aplicar("table-value", inicio);
+                let de = self.posicao;
+                for trecho in trechos {
+                    self.inserir(trecho.texto());
+                }
+                celulas.push((trechos.as_slice(), de..self.posicao));
             }
+            self.linhas_tabela.push(LinhaTabela {
+                intervalo: inicio..self.posicao,
+                celulas,
+                alinhamentos,
+                indice,
+            });
+            self.inserir("\n");
         }
         self.inserir("\n");
     }
 }
 
-pub fn capitulo(blocos: &[Block]) -> Texto {
+pub fn capitulo(blocos: &[Block]) -> Texto<'_> {
     let mut saida = Texto::default();
     for bloco in blocos {
         match bloco {
@@ -142,7 +146,11 @@ pub fn capitulo(blocos: &[Block]) -> Texto {
                 }
                 saida.inserir("\n");
             }
-            Block::Table { headers, rows } => saida.tabela(headers, rows),
+            Block::Table {
+                headers,
+                alinhamentos,
+                rows,
+            } => saida.tabela(headers, alinhamentos, rows),
             Block::Hr => {
                 saida.estilizado("hr", "────────");
                 saida.inserir("\n\n");
@@ -180,28 +188,28 @@ mod tests {
     }
 
     #[test]
-    fn preserva_numeracao_links_e_colunas_na_disposicao_empilhada() {
+    fn preserva_numeracao_links_e_posicoes_das_celulas() {
         let blocos = markdown::parse(
             "3. Primeiro\n4. Segundo\n\n| Nome | Função | Exemplo |\n|---|---|---|\n| [Núcleo](#nucleo) | *Ajuda* | `ajuda()` |\n",
         );
         let saida = capitulo(&blocos);
         assert!(saida.texto.starts_with("3.\tPrimeiro\n4.\tSegundo\n"));
-        assert!(
-            saida
-                .texto
-                .contains("Núcleo\nFunção: Ajuda\nExemplo: ajuda()")
-        );
-        let link = &saida.links[0];
-        assert_eq!(link.destino, "#nucleo");
+        assert!(saida.texto.contains("\tNúcleo\tAjuda\tajuda()\n"));
+        let linha = &saida.linhas_tabela[1];
+        let (trechos, faixa) = &linha.celulas[0];
+        assert!(matches!(
+            trechos,
+            [Inline::Link { href, .. }] if href == "#nucleo"
+        ));
         assert_eq!(
             saida
                 .texto
                 .chars()
-                .skip(link.intervalo.start as usize)
-                .take(link.intervalo.len())
+                .skip(faixa.start as usize)
+                .take(faixa.len())
                 .collect::<String>(),
             "Núcleo"
         );
-        assert!(saida.estilos.iter().any(|(estilo, _)| *estilo == "italic"));
+        assert!(matches!(linha.celulas[1].0, [Inline::Italic(texto)] if texto == "Ajuda"));
     }
 }

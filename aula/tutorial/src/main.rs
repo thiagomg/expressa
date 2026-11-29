@@ -22,7 +22,7 @@ use gtk::{
     TextTagTable, TextView,
 };
 
-use code_view::{CODE_BLOCK_TAG, CodeView};
+use code_view::{CODE_BLOCK_TAG, CodeView, TABLE_SOURCE_TAG};
 use destaque::Destaque;
 
 const APP_ID: &str = "dev.expressa.tutorial";
@@ -305,17 +305,6 @@ impl Navegacao {
     }
 }
 
-fn rolar_para(view: &CodeView, it: &gtk::TextIter, alinhamento: f64) {
-    let buffer = view.buffer();
-    let mark = buffer.mark("posicao-leitura").expect("marca de rolagem");
-    buffer.move_mark(&mark, it);
-    let inicio = it.is_start();
-    if inicio && let Some(ajuste) = view.vadjustment() {
-        ajuste.set_value(ajuste.lower());
-    }
-    view.scroll_to_mark(&mark, 0.0, !inicio, 0.0, alinhamento);
-}
-
 fn book_page(
     src: &str,
     abrir: Rc<dyn Fn(&str, &gtk::Widget)>,
@@ -382,6 +371,7 @@ fn book_page(
         let links = Rc::clone(&links);
         let mostrado = Rc::clone(&mostrado);
         let view = view.downgrade();
+        let abrir = Rc::clone(&abrir);
         move |i: usize| {
             if mostrado.get() == Some(i) {
                 return;
@@ -400,7 +390,8 @@ fn book_page(
             destaque.aplicar(&buffer, &texto.codigo_expressa);
             *links.borrow_mut() = texto.links;
             if let Some(view) = view.upgrade() {
-                rolar_para(&view, &buffer.start_iter(), 0.0);
+                view.exibir_tabelas(texto.linhas_tabela, &abrir);
+                view.rolar_para(&buffer.start_iter(), 0.0);
             }
         }
     };
@@ -514,15 +505,7 @@ fn install_tags(tabela: &TextTagTable) {
         tabs.set_tab(0, pango::TabAlign::Left, 28);
         t.set_tabs(Some(&tabs));
     });
-    tag("table-heading", |t| {
-        t.set_weight(700);
-        t.set_scale(0.9);
-    });
-    tag("table-lead", |t| {
-        t.set_weight(700);
-        t.set_pixels_above_lines(6);
-    });
-    tag("table-value", |t| t.set_left_margin(32));
+    tag(TABLE_SOURCE_TAG, |t| t.set_invisible(true));
     tag("quote", |t| {
         t.set_style(pango::Style::Italic);
         t.set_left_margin(18);
@@ -552,6 +535,25 @@ textview.tutorial-body text {
     font-size: 12pt;
     background: #fafafa;
     color: #222;
+}
+.tutorial-table-row {
+    border-left: 1px solid #c8ccd0;
+}
+.tutorial-table-header {
+    border-top: 1px solid #c8ccd0;
+}
+.tutorial-table-cell {
+    padding: 5px 8px;
+    border-right: 1px solid #c8ccd0;
+    border-bottom: 1px solid #c8ccd0;
+    background: #fff;
+}
+.tutorial-table-even > .tutorial-table-cell {
+    background: #f6f7f8;
+}
+.tutorial-table-header > .tutorial-table-cell {
+    background: #e9ecef;
+    font-weight: bold;
 }
         "#,
     );

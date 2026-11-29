@@ -10,7 +10,7 @@ use gtk::{
     ScrolledWindow, SearchBar, SearchEntry, TextBuffer, TextSearchFlags, ToggleButton,
 };
 
-use crate::{LIVROS, Navegacao, format, rolar_para};
+use crate::{LIVROS, Navegacao, format};
 
 const LIMITE: usize = 80;
 
@@ -225,11 +225,8 @@ pub fn instalar(
             lista.select_row(Some(linha));
             abas.set_current_page(Some(pagina as u32));
             livro.selecionar_capitulo(capitulo);
-            let buffer = view.buffer();
-            let inicio = buffer.iter_at_offset(intervalo.start);
-            let fim = buffer.iter_at_offset(intervalo.end);
-            buffer.select_range(&inicio, &fim);
-            rolar_para(&view, &inicio, 0.35);
+            let inicio = view.selecionar_resultado(intervalo);
+            view.rolar_para(&inicio, 0.35);
         }
     });
 
