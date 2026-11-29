@@ -1,6 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod code_view;
+mod destaque;
 mod format;
 mod leitura;
 mod markdown;
@@ -17,10 +18,12 @@ use gtk::pango;
 use gtk::prelude::*;
 use gtk::{
     Application, ApplicationWindow, Box as GtkBox, CssProvider, Label, ListBox, ListBoxRow,
-    Orientation, Paned, PolicyType, ScrolledWindow, SelectionMode, TextBuffer, TextTag, TextView,
+    Orientation, Paned, PolicyType, ScrolledWindow, SelectionMode, TextBuffer, TextTag,
+    TextTagTable, TextView,
 };
 
 use code_view::{CODE_BLOCK_TAG, CodeView};
+use destaque::Destaque;
 
 const APP_ID: &str = "dev.expressa.tutorial";
 const LIVROS: [(&str, &str, &str); 3] = [
@@ -68,6 +71,9 @@ fn build_ui(app: &Application) {
     tabs.set_vexpand(true);
     let tutorial = tutorial_dir();
     let navegacao = Rc::new(RefCell::new(Vec::new()));
+    let tabela = TextTagTable::new();
+    install_tags(&tabela);
+    let destaque = Rc::new(Destaque::new(tabela));
     for (origem, (title, path, embedded)) in LIVROS.into_iter().enumerate() {
         let src = load_text(tutorial.as_deref(), path, embedded);
         let abrir = {
@@ -87,7 +93,7 @@ fn build_ui(app: &Application) {
                 }
             })
         };
-        let (page, indice) = book_page(&src, abrir);
+        let (page, indice) = book_page(&src, abrir, Rc::clone(&destaque));
         page.set_hexpand(true);
         page.set_vexpand(true);
         let lab = Label::new(Some(title));
@@ -310,7 +316,11 @@ fn rolar_para(view: &CodeView, it: &gtk::TextIter, alinhamento: f64) {
     view.scroll_to_mark(&mark, 0.0, !inicio, 0.0, alinhamento);
 }
 
-fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navegacao) {
+fn book_page(
+    src: &str,
+    abrir: Rc<dyn Fn(&str, &gtk::Widget)>,
+    destaque: Rc<Destaque>,
+) -> (Paned, Navegacao) {
     let blocks = Rc::new(markdown::parse(src));
     let chapters = markdown::chapters(&blocks);
 
@@ -338,8 +348,7 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navega
         .build();
     list.set_adjustment(Some(&list_scroll.vadjustment()));
 
-    let buffer = TextBuffer::new(None);
-    install_tags(&buffer);
+    let buffer = TextBuffer::new(Some(&destaque.tabela));
     buffer.create_mark(Some("posicao-leitura"), &buffer.start_iter(), true);
 
     let view: CodeView = gtk::glib::Object::builder()
@@ -388,6 +397,7 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navega
                     &buffer.iter_at_offset(intervalo.end),
                 );
             }
+            destaque.aplicar(&buffer, &texto.codigo_expressa);
             *links.borrow_mut() = texto.links;
             if let Some(view) = view.upgrade() {
                 rolar_para(&view, &buffer.start_iter(), 0.0);
@@ -460,11 +470,11 @@ fn book_page(src: &str, abrir: Rc<dyn Fn(&str, &gtk::Widget)>) -> (Paned, Navega
     )
 }
 
-fn install_tags(buffer: &TextBuffer) {
+fn install_tags(tabela: &TextTagTable) {
     let tag = |name: &str, apply: fn(&TextTag)| {
         let t = TextTag::new(Some(name));
         apply(&t);
-        buffer.tag_table().add(&t);
+        tabela.add(&t);
     };
     tag("h1", |t| {
         t.set_weight(700);

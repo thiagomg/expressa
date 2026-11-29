@@ -14,3 +14,4 @@ winresource = "0.1"
 
 [dependencies]
 gtk = { version = "0.9", package = "gtk4", features = ["v4_6"] }
+sourceview5 = { version = "0.9", features = ["v5_4"] }

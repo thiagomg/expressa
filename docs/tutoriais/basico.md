@@ -44,7 +44,7 @@ expressa docs/tutoriais/exemplos/01_ola.lep
 
 Não precisa decorar a lista de funções. Abra o REPL (`expressa`) e pergunte.
 
-```text
+```expressa
 modulos()             // módulos disponíveis, incluindo o núcleo
 funcoes()             // funções visíveis na sessão
 funcoes("mat")        // funções de um módulo, mesmo antes de importar
@@ -54,7 +54,7 @@ ajuda("mat::raiz")
 
 Depois de criar a sua própria função, ela aparece em `funcoes()`:
 
-```text
+```expressa
 dobro = função(n) { n * 2 }
 funcoes()
 ```
@@ -71,7 +71,7 @@ As setas ↑ e ↓ permitem consultar e reutilizar comandos anteriores. `limpe_t
 
 Arquivo: `exemplos/01_ola.lep`
 
-```text
+```expressa
 escreva("Olá")
 escreva("Isso saiu na tela.")
 ```
@@ -92,7 +92,7 @@ Arquivo: `exemplos/02_contas.lep`
 
 Você pode fazer estas contas diretamente no REPL:
 
-```text
+```expressa
 2 + 3
 10 * 4
 35.87 + 12.63
@@ -102,7 +102,7 @@ Use `+` para somar, `-` para subtrair, `*` para multiplicar e `/` para dividir. 
 
 Juntar texto e número:
 
-```text
+```expressa
 escreva("2 + 3 = " + (2 + 3))
 ```
 
@@ -116,7 +116,7 @@ O `+` entre textos junta os dois. Os parênteses na conta fazem a soma primeiro.
 
 Arquivo: `exemplos/03_nomes.lep`
 
-```text
+```expressa
 nome = "Armelina"
 idade = 16
 escreva("Olá, " + nome)
@@ -133,7 +133,7 @@ escreva(nome + " tem " + idade + " anos")
 
 Arquivo: `exemplos/04_perguntas.lep`
 
-```text
+```expressa
 escreva("Qual o seu nome?")
 nome = leia()
 escreva("Olá, " + nome)
@@ -151,7 +151,7 @@ No expressa-aula: depois de Executar, o cursor vai para a saída. Digite o nome 
 
 Arquivo: `exemplos/05_decisao.lep`
 
-```text
+```expressa
 nota = 8
 
 se nota >= 7 {
@@ -179,7 +179,7 @@ Dá para escrever o mesmo com `inicio` e `fim` no lugar de `{` e `}`. Os dois va
 
 Arquivo: `exemplos/06_lista.lep`
 
-```text
+```expressa
 notas = [7, 8, 6.5, 9]
 escreva("primeira: " + notas[0])
 escreva("quantidade: " + tamanho(notas))
@@ -189,7 +189,7 @@ escreva("quantidade: " + tamanho(notas))
 
 Para calcular a média, percorra a lista e some todas as notas:
 
-```text
+```expressa
 soma = 0
 para nota em notas {
     soma = soma + nota
@@ -211,7 +211,7 @@ Arquivo: `exemplos/07_funcao.lep`
 
 A tabuada do 7 e a do 3 seguem o mesmo procedimento; só muda o número. Uma função permite escrever esse procedimento uma vez e usá-lo com números diferentes:
 
-```text
+```expressa
 tabuada = função(n) {
     para i em 1..=10 {
         escreva(n + " x " + i + " = " + (n * i))
@@ -236,7 +236,7 @@ No REPL, digite `funcoes()` depois de definir a função: `tabuada` aparece na l
 
 Arquivo: `exemplos/08_desenho.lep`
 
-```text
+```expressa
 repete = função(pedaco, n) {
     s = ""
     repita n vezes {

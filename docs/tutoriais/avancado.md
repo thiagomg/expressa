@@ -18,7 +18,7 @@ Arquivo: `exemplos/09_mapa.lep`
 
 Um mapa liga uma **chave** a um **valor**. `:nome` é a chave (o texto `"nome"`). `pessoa:nome` e `pessoa["nome"]` são iguais.
 
-```text
+```expressa
 pessoa = mapa([
     :nome -> "Ana",
     :idade -> 16,
@@ -50,7 +50,7 @@ falso
 
 Para percorrer um mapa, use `para`: cada volta recebe um par, com `p:chave` e `p:valor`, na mesma ordem em que o mapa é impresso. `m + (chave -> valor)` cria um mapa novo com mais uma chave.
 
-```text
+```expressa
 pessoa = mapa([:nome -> "Ana", :idade -> 16])
 para p em pessoa {
     escreva(p:chave + ": " + p:valor)
@@ -68,7 +68,7 @@ O Termo usa um mapa para guardar a cor de cada tecla: `../../exemplos/jogos/term
 
 Arquivo: `exemplos/10_texto.lep`
 
-```text
+```expressa
 s = "Expressa"
 escreva(s[0])          // E
 escreva(s[0..4])       // Expr (índices 0 a 3; o 4 fica de fora)
@@ -104,7 +104,7 @@ Arquivo: `exemplos/11_enquanto.lep`
 
 O laço mais simples conta até 5:
 
-```text
+```expressa
 i = 1
 enquanto i <= 5 {
     escreva(i)
@@ -116,7 +116,7 @@ enquanto i <= 5 {
 
 O arquivo `11_enquanto.lep` junta os dois: pula o 3 e para no 4. A tela mostra `1`, `2` e `4`.
 
-```text
+```expressa
 i = 1
 enquanto i <= 5 {
     se i == 3 {
@@ -141,7 +141,7 @@ Jogo que usa `enquanto` + `leia`: `../../exemplos/jogos/adivinhe_o_numero.lep`.
 
 Arquivo: `exemplos/12_retorno.lep`
 
-```text
+```expressa
 soma = função(a, b) {
     a + b
 }
@@ -167,7 +167,7 @@ Arquivo: `exemplos/19_tipo.lep`
 
 `tipo(valor)` devolve o nome do tipo como texto (`"numero"`, `"texto"`, `"lista"`, `"funcao"`, …). Assim uma função trata mais de um tipo:
 
-```text
+```expressa
 mostra = função(x) {
     se tipo(x) == "numero" {
         escreva(x * 2)
@@ -194,7 +194,7 @@ Arquivo: `exemplos/13_ufcs.lep`
 
 Você pode escrever o primeiro argumento antes do nome da função, separando os dois por um ponto. `tamanho(s)` e `s.tamanho()` são iguais. O `()` no fim é obrigatório.
 
-```text
+```expressa
 s = "olá"
 escreva(tamanho(s))
 escreva(s.tamanho())
@@ -217,7 +217,7 @@ expressa> "oi".maiuscula().tamanho()
 
 Arquivo: `exemplos/14_conjunto.lep`
 
-```text
+```expressa
 visto = conjunto(["a", "b"])
 visto += "a" // "a" é repetido. Tamanho continua 2
 escreva(visto contem "a")
@@ -233,7 +233,7 @@ Cada valor entra somente uma vez. A Forca usa conjunto para verificar quais letr
 
 Arquivo: `exemplos/15_se_falhar.lep`
 
-```text
+```expressa
 escreva(10 / 0 se_falhar { "não dá para dividir" })
 escreva([1, 2][9] se_falhar { "índice fora dos limites" })
 escreva(numero("xyz") se_falhar { 0 })
@@ -244,7 +244,7 @@ Nesses exemplos, cada expressão gera um erro. Sem `se_falhar`, o erro encerra o
 
 Para consultar a mensagem do erro, coloque um nome entre `se_falhar` e o bloco. Essa variável recebe a mensagem como texto e só existe dentro do bloco:
 
-```text
+```expressa
 valor = numero("abc") se_falhar erro {
     escreva("Falha:", erro)
     falso
@@ -272,7 +272,7 @@ Na pasta que contém `exemplos/`, execute:
 expressa exemplos/linguagem/usa_matematica.lep
 ```
 
-```text
+```expressa
 // Caso 1 — com apelido
 mat = importe "../lib/matematica"
 escreva(mat::media([7, 8, 9]))
@@ -296,7 +296,7 @@ Módulos nativos, como `tela`, `mat`, `matriz`, `arquivo` e `crono`, fazem parte
 
 O módulo `arquivo` oferece funções para ler e gravar textos. O caminho é relativo à **pasta do `.lep`**, não à pasta de onde você chamou `expressa`.
 
-```text
+```expressa
 importe "arquivo"
 
 salve_arquivo("saida/notas.txt", ["7", "8", "9"])
@@ -329,7 +329,7 @@ Arquivo: `exemplos/16_tela.lep`
 
 O módulo `tela` permite colorir textos, posicionar o cursor e consultar o tamanho do terminal.
 
-```text
+```expressa
 importe "tela"
 
 escreva("ok".pinte(:verde))
@@ -359,7 +359,7 @@ As funções `quadro`, `bloco` e `escreva_em` ajudam a organizar a tela de jogos
 
 Arquivo: `exemplos/17_mat.lep`
 
-```text
+```expressa
 importe "mat"
 
 escreva(raiz(9))
@@ -389,7 +389,7 @@ Arquivo: `../../exemplos/escola/seno_cosseno.lep`
 
 O módulo `cartesiano` desenha gráficos de funções *y = f(x)*, com o eixo y crescendo para cima. Um **documento** reúne os gráficos exibidos em uma janela. Chamadas de `mostre` para o mesmo documento atualizam essa janela.
 
-```text
+```expressa
 importe "mat"
 cart = importe "cartesiano"
 
@@ -431,7 +431,7 @@ Outro exemplo que usa argumentos: `../../exemplos/unix/wc.lep` conta palavras do
 
 Uma matriz organiza números em linhas e colunas. Para trabalhar com matrizes, use `importe "matriz"`. O acesso `A[0, 1]` indica a linha 0 e a coluna 1.
 
-```text
+```expressa
 importe "matriz"
 
 A = nova([[1, 2, 3], [4, 5, 6]])
@@ -464,7 +464,7 @@ Uma função também pode receber outra função como argumento. Neste exemplo, 
 
 `filtra` é definida no programa de exemplo; ela não é uma função nativa. Veja a definição completa:
 
-```text
+```expressa
 filtra = função(lista, teste) {
     resultado = []
     para item em lista {

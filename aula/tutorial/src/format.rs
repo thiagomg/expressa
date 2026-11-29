@@ -13,6 +13,7 @@ pub struct Texto {
     pub texto: String,
     pub estilos: Vec<(&'static str, Range<i32>)>,
     pub links: Vec<Link>,
+    pub codigo_expressa: Vec<Range<i32>>,
     posicao: i32,
 }
 
@@ -116,9 +117,16 @@ pub fn capitulo(blocos: &[Block]) -> Texto {
                 saida.aplicar("quote", inicio);
                 saida.inserir("\n\n");
             }
-            Block::Code { text, .. } => {
+            Block::Code { lang, text } => {
                 let inicio = saida.posicao;
                 saida.inserir(text);
+                if matches!(
+                    lang.split_ascii_whitespace().next(),
+                    Some("expressa" | "lep")
+                ) && !text.is_empty()
+                {
+                    saida.codigo_expressa.push(inicio..saida.posicao);
+                }
                 saida.inserir("\n");
                 saida.aplicar(CODE_BLOCK_TAG, inicio);
                 saida.inserir("\n");
@@ -147,6 +155,29 @@ pub fn capitulo(blocos: &[Block]) -> Texto {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn realce_so_em_codigo_expressa_com_posicoes_em_caracteres() {
+        let blocos = markdown::parse(
+            "# Condições\n\n```text\nexpressa exemplo.lep\n```\n\n\
+             ```expressa\nse não { escreva(\"Olá\") }\n```\n\n\
+             ```lep\n// ação\n```\n",
+        );
+        let saida = capitulo(&blocos);
+        let faixas: Vec<String> = saida
+            .codigo_expressa
+            .iter()
+            .map(|faixa| {
+                saida
+                    .texto
+                    .chars()
+                    .skip(faixa.start as usize)
+                    .take(faixa.len())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(faixas, ["se não { escreva(\"Olá\") }", "// ação"]);
+    }
 
     #[test]
     fn preserva_numeracao_links_e_colunas_na_disposicao_empilhada() {

@@ -58,7 +58,7 @@ Em sistemas Unix, você pode colocar `#!/usr/bin/env expressa` na primeira linha
 
 ## Nomes, blocos, comentários
 
-```text
+```expressa
 x = 10                    // cria ou altera
 inicio                    // ou { … }
     y = 20                // some no fim do bloco
@@ -70,14 +70,14 @@ resultado = { 10 + 5 }    // bloco como valor → 15
 
 Cada comando fica em uma linha; dois comandos na mesma linha são erro. Dentro de `( )` e `[ ]` a quebra de linha é livre. Fora deles, a quebra de linha termina a expressão: para quebrar uma conta longa, coloque-a entre parênteses. Um operador no fim ou no começo da linha (`+`, `e`, `->`, `.` …) é erro. As palavras-chave podem ir para a linha seguinte: `se cond` e depois `inicio`, `fim` e depois `senao` ou `ou se`.
 
-```text
+```expressa
 total = (preco * quantidade
          + frete)
 ```
 
 Um valor calculado e não usado, sem efeito, numa linha que não é a última do bloco é erro: `x + 1` sozinho na linha não faz nada. Chamadas de função, blocos e `se` podem ficar sozinhos na linha.
 
-```text
+```expressa
 // uma linha
 /* várias linhas */
 ```
@@ -182,7 +182,7 @@ Operações nas primeiras linhas da tabela têm prioridade sobre as seguintes. U
 | 9 | `->` |
 | 10 — menor | `se_falhar` (veja [Erros](#erros)) |
 
-```text
+```expressa
 2 + 3 * 4                // 14
 (2 + 3) * 4              // 20
 nao (idade == 18)         // inverte o resultado da comparação
@@ -249,7 +249,7 @@ busca = função(xs, alvo) {
 
 Na segunda forma, o primeiro argumento vem antes do nome da função, seguido de um ponto; os demais argumentos ficam entre os parênteses.
 
-```expressa
+```text
 expressa> comeca_com("Hoje eu acordei", "Hoje")
 verdadeiro
 expressa> "Hoje eu acordei".comeca_com("Hoje")
@@ -315,7 +315,7 @@ As funções e os valores do núcleo são importadas automaticamente e estão se
 
 Mostra os argumentos separados por espaços e termina com uma quebra de linha. Sem argumentos, escreve uma linha vazia. Retorna `nada`. Um número sozinho segue o formato ativo (`2,5`); dentro de uma lista, mapa ou par, aparece como no código (`[1.5, 2]`).
 
-```text
+```expressa
 escreva("Olá", 10)
 escreva()
 ```
@@ -324,7 +324,7 @@ escreva()
 
 Funciona como `escreva`, mas usa a saída de erro (`stderr`). No terminal, o redirecionamento `> arquivo` captura apenas a saída padrão, sem incluir essas mensagens.
 
-```text
+```expressa
 escreva_erro("nome vazio")
 ```
 
@@ -332,7 +332,7 @@ escreva_erro("nome vazio")
 
 Encerra o programa com o código informado. Sem argumento, usa o código 0. Os comandos após a chamada não são executados. No REPL do terminal, a linha `sair` (sem `()`) sai do interpretador; `saia()` encerra o processo. No painel REPL do expressa-aula, `saia()` encerra apenas a sessão; **Reiniciar** começa outra. O sistema operacional considera o código de saída 0 como **sucesso** e qualquer outro como **erro**.
 
-```text
+```expressa
 se nome == "" { saia(1) }
 ```
 
@@ -340,7 +340,7 @@ se nome == "" { saia(1) }
 
 Gera um erro de execução com a descrição informada. A pilha de chamadas indica o local que chamou `falhe`, sem adicionar uma entrada para a própria função. O erro pode ser tratado com `se_falhar`.
 
-```text
+```expressa
 se n < 0 { falhe("negativo") }
 ```
 
@@ -348,7 +348,7 @@ se n < 0 { falhe("negativo") }
 
 Recebe uma condição cujo valor deve ser `verdadeiro` ou `falso`. Se ela for falsa, gera um erro com a mensagem `condição incorreta` seguida do texto da condição. O erro pode ser tratado com `se_falhar`.
 
-```text
+```expressa
 garanta(n > 0)
 ```
 
@@ -356,7 +356,7 @@ garanta(n > 0)
 
 Lê uma linha digitada no teclado e retorna o texto sem a quebra de linha final. A mensagem opcional é mostrada antes da leitura, sem acrescentar uma quebra de linha. Se a entrada terminar sem fornecer uma linha, gera um erro que pode ser tratado com `se_falhar`.
 
-```text
+```expressa
 nome = leia("Seu nome: ")
 ```
 
@@ -364,7 +364,7 @@ nome = leia("Seu nome: ")
 
 Lê a entrada padrão até o fim e retorna uma lista de textos, um por linha. Se a entrada estiver vazia, retorna `[]`. No expressa-aula, essa função não está disponível e gera um erro.
 
-```text
+```expressa
 para linha em leia_linhas() { escreva(linha) }
 ```
 
@@ -372,7 +372,7 @@ para linha em leia_linhas() { escreva(linha) }
 
 É a lista dos argumentos passados após o nome do arquivo `.lep` na linha de comando. O primeiro fica em `argumentos[0]`. No REPL, a lista é vazia (`[]`). `argumentos` é um valor, não uma função, e não pode ser reatribuído.
 
-```text
+```expressa
 escreva(argumentos[0])
 ```
 
@@ -380,7 +380,7 @@ escreva(argumentos[0])
 
 Retorna o nome do tipo como texto: `numero`, `intervalo`, `texto`, `bool`, `lista`, `par`, `mapa`, `conjunto`, `matriz`, `imagem`, `funcao`, `modulo`, `processo` ou `nada`. Os nomes são os mesmos usados nas mensagens de erro, sem acentos. Tanto funções nativas quanto funções definidas no programa têm o tipo `"funcao"`.
 
-```text
+```expressa
 se tipo(x) == "numero" { x * 2 } senão { x }
 x.tipo()
 ```
@@ -389,7 +389,7 @@ x.tipo()
 
 Retorna uma lista de textos com os nomes de todos os tipos que `tipo()` pode retornar.
 
-```text
+```expressa
 tipos()
 tipos() contem "mapa"
 ```
@@ -400,7 +400,7 @@ Converte um texto em número, seguindo a configuração de `formato`: `"3.14"` n
 
 A leitura é estrita. No formato `"pt"`, a vírgula separa os decimais e o ponto só separa milhares em grupos de três: `numero("1.500")` é 1500, e `numero("2.5")` gera um erro que sugere escrever `2,5` ou usar `define_opcao(:formato_numero, :en)`. O formato `"en"` é o espelho: `numero("1,500")` é 1500 e `numero("2,5")` gera erro.
 
-```text
+```expressa
 idade = numero(leia("Idade: ")) se_falhar { 0 }
 ```
 
@@ -420,7 +420,7 @@ Com `:fechar_janelas` ativa, as janelas gráficas e os gráficos cartesianos des
 
 A função devolve `nada`. Nomes de opções ou valores inválidos produzem erro e não alteram a configuração anterior. Ela substitui a antiga função `formato`, que foi removida.
 
-```text
+```expressa
 define_opcao(:formato_numero, :en)
 define_opcao(:tipo_numero, :float)
 define_opcao(:fechar_janelas, verdadeiro)
@@ -430,7 +430,7 @@ define_opcao(:fechar_janelas, verdadeiro)
 
 Substitui os marcadores do modelo pelos valores informados. `{}` usa o próximo valor; `{0}` usa o primeiro valor. Para alinhar em um espaço de largura `n`, use `{:<n}` à esquerda, `{:>n}` à direita ou `{:^n}` ao centro. Use `{{` e `}}` para escrever as próprias chaves. A largura deve estar entre 0 e 10000; valores maiores geram erro.
 
-```text
+```expressa
 formate("{:<8} {:>5}", "Ana", 10)
 ```
 
@@ -453,7 +453,7 @@ escreva(fracao)
 
 Retorna o texto que `escreva` mostraria para o valor: números sozinhos seguem o formato ativo, e um mapa com `:_como_texto` usa essa função.
 
-```text
+```expressa
 como_texto(2.5)      // "2,5"
 como_texto([2.5])    // "[2.5]"
 ```
@@ -462,7 +462,7 @@ como_texto([2.5])    // "[2.5]"
 
 Executa o texto como código Expressa no escopo atual e retorna o último valor. Erros de sintaxe ou de execução podem ser tratados com `se_falhar`.
 
-```text
+```expressa
 avalie("2 + 3 * 4")     // 14
 ```
 
@@ -478,7 +478,7 @@ Imprime as funções públicas com argumentos e documentação completa, em orde
 
 Com `:dados` no segundo argumento, devolve uma lista de mapas com `:nome` (texto), `:args` (lista de textos) e `:doc` (documentação completa; `""` se não houver), sem imprimir.
 
-```text
+```expressa
 modulos()
 funcoes("arquivo")
 f = funcoes(nada, :dados)
@@ -491,7 +491,7 @@ funcoes(biblioteca)
 
 Mostra a ajuda de uma função. O argumento pode ser um nome como `"escreva"` ou `"matriz::zeros"`, ou a própria função.
 
-```text
+```expressa
 ajuda("escreva")
 ```
 
@@ -499,7 +499,7 @@ ajuda("escreva")
 
 Cria um mapa vazio ou um mapa a partir de uma lista de pares. Chaves duplicadas geram erro. A ordem de inserção não é preservada; mapas são iguais quando têm as mesmas chaves com valores iguais. A impressão ordena as chaves: primeiro textos, depois inteiros e valores lógicos, cada grupo em ordem crescente.
 
-```text
+```expressa
 pessoa = mapa([:nome -> "Ana", :idade -> 25])
 pessoa:nome = "Bia"
 pessoa["cidade"] = "Fortaleza"
@@ -512,7 +512,7 @@ para p em pessoa { escreva(p:chave, p:valor) }
 
 Retornam a lista das chaves e a lista dos valores do mapa, na ordem da impressão.
 
-```text
+```expressa
 chaves_de(mapa([:b -> 2, :a -> 1]))     // ["a", "b"]
 valores_de(mapa([:b -> 2, :a -> 1]))    // [1, 2]
 ```
@@ -521,7 +521,7 @@ valores_de(mapa([:b -> 2, :a -> 1]))    // [1, 2]
 
 Cria um conjunto de valores únicos, que podem ser textos, números inteiros ou valores lógicos. Valores repetidos são ignorados. A iteração não tem ordem garantida. A impressão ordena os elementos como as chaves de mapa; a igualdade depende apenas dos elementos.
 
-```text
+```expressa
 s = conjunto([:ana, :bia])
 s += :carlos
 s = s.remova(:bia)
@@ -531,7 +531,7 @@ s = s.remova(:bia)
 
 Retorna a quantidade de caracteres de um texto, de itens de uma lista ou conjunto, de pares de um mapa, de linhas de uma matriz ou de inteiros gerados por um intervalo (`tamanho(0..3)` é 3). Em textos, conta caracteres Unicode, não bytes. Um intervalo sem teto, como `0..`, gera erro.
 
-```text
+```expressa
 tamanho("olá")    // 3
 ```
 
@@ -539,7 +539,7 @@ tamanho("olá")    // 3
 
 Retornam, respectivamente, o primeiro e o último item da lista. Em um texto, retornam o primeiro e o último caractere (`primeiro("olá")` é `"o"`). Também aceitam um intervalo: `primeiro(3..5)` é 3 e `ultimo(3..5)` é 4, o último número gerado. Geram erro se não houver elementos; `ultimo` também gera erro em um intervalo sem teto. `ultimo` também se escreve `último`.
 
-```text
+```expressa
 primeiro([10, 20])
 ```
 
@@ -547,7 +547,7 @@ primeiro([10, 20])
 
 Retorna `verdadeiro` se o intervalo não tem teto, como `0..`, e `falso` caso contrário. Outro tipo de valor gera erro.
 
-```text
+```expressa
 eh_infinito(0..)     // verdadeiro
 eh_infinito(0..3)    // falso
 ```
@@ -556,7 +556,7 @@ eh_infinito(0..3)    // falso
 
 Retornam uma cópia do texto em letras maiúsculas ou minúsculas, respectivamente. Também se escrevem `maiúscula` e `minúscula`.
 
-```text
+```expressa
 maiuscula("olá")
 ```
 
@@ -564,7 +564,7 @@ maiuscula("olá")
 
 Retorna uma cópia sem acentos nem cedilha, como `ã` e `á` → `a`, e `ç` → `c`. Preserva a distinção entre maiúsculas e minúsculas.
 
-```text
+```expressa
 sem_acento("São Paulo")
 ```
 
@@ -577,7 +577,7 @@ sem_acento("São Paulo")
 
 Retorna uma cópia sem o item do índice indicado, sem os itens do intervalo, sem a chave do mapa ou sem o valor do conjunto. O índice final do intervalo não é incluído; use `..=` para incluí-lo. O intervalo precisa ter teto: `remova(xs, 1..)` gera erro.
 
-```text
+```expressa
 xs = xs.remova(2)
 xs = xs.remova(2..4)    // tira os índices 2 e 3
 xs = xs.remova(2..=3)   // o mesmo
@@ -587,7 +587,7 @@ xs = xs.remova(2..=3)   // o mesmo
 
 Retorna uma cópia do texto com todas as ocorrências de `antigo` substituídas por `novo`.
 
-```text
+```expressa
 substitua("aa", "a", "b")    // "bb"
 ```
 
@@ -595,7 +595,7 @@ substitua("aa", "a", "b")    // "bb"
 
 Retorna o índice da primeira ocorrência, contando a partir de zero, ou `nada` se não encontrar. Na busca em texto, um trecho vazio (`""`) gera erro.
 
-```text
+```expressa
 procure("onde", "n")    // 1
 procure("onde", "x")    // nada
 ```
@@ -604,7 +604,7 @@ procure("onde", "x")    // nada
 
 Divide o texto em uma lista de partes usando o separador indicado. Com o separador vazio (`""`), retorna um item por caractere.
 
-```text
+```expressa
 separe("a,b", ",")    // ["a", "b"]
 ```
 
@@ -612,7 +612,7 @@ separe("a,b", ",")    // ["a", "b"]
 
 Converte os itens da lista em texto e os une, colocando o separador entre eles.
 
-```text
+```expressa
 junte(["a", "b"], "-")    // "a-b"
 ```
 
@@ -620,7 +620,7 @@ junte(["a", "b"], "-")    // "a-b"
 
 Retorna uma cópia do texto sem os espaços do início e do fim.
 
-```text
+```expressa
 limpe("  x  ")    // "x"
 ```
 
@@ -634,7 +634,7 @@ Retornam `verdadeiro` se o texto começa com o prefixo ou termina com o sufixo i
 
 ### Listas e sub-listas
 
-```text
+```expressa
 xs = [10, 20, 30, 40]
 xs[0]           // 10
 xs[1..3]        // [20, 30]
@@ -654,7 +654,7 @@ Nativas do núcleo não podem ser reatribuídas (`escreva = 1` é erro).
 
 Retorna uma cópia profunda de listas, mapas, conjuntos, pares, matrizes e imagens, preservando ciclos e referências compartilhadas internas. `a = b` e `xs + []` não fazem isso: a primeira compartilha o mesmo objeto, e a segunda copia apenas o primeiro nível. Funções que usam nomes de fora, módulos e processos não podem ser clonados. Veja o [contrato completo](clone.md).
 
-```text
+```expressa
 b = clone([[1, 2]])
 b[0][0] = 9           // a lista original não muda
 ```
@@ -714,7 +714,7 @@ Retorna `verdadeiro` se a entrada vem de um terminal interativo. Retorna `falso`
 
 Retorna o texto com códigos ANSI para definir a cor das letras e, opcionalmente, do fundo. Ao final, restaura a formatação padrão. As cores são `normal`, `preto`, `vermelho`, `verde`, `amarelo`, `azul`, `magenta`, `ciano` e `branco`. `:verde` equivale ao texto `"verde"`. Use `normal` para a cor padrão das letras ou do fundo, conforme o argumento.
 
-```text
+```expressa
 "HP".pinte(:verde)
 "HP".pinte(:branco, :vermelho)
 ```
@@ -731,7 +731,7 @@ Retorna o texto com códigos ANSI de negrito e restaura a formatação padrão a
 
 Retorna o tamanho da tela em caracteres: um mapa com `:linhas` e `:colunas`. Sem um terminal interativo, usa 24 linhas e 80 colunas. O painel do expressa-aula também informa esses valores fixos.
 
-```text
+```expressa
 tamanho_tela():colunas    // 80 sem terminal
 ```
 
@@ -743,7 +743,7 @@ Move o cursor para o canto superior esquerdo e escreve o texto. Apaga o conteúd
 
 Valor, não função: `\n` no Unix e no expressa-aula; `\r\n` no Windows.
 
-```text
+```expressa
 tela += linha + nova_linha
 ```
 
@@ -755,7 +755,7 @@ Cria um mapa com os campos `:linha` e `:coluna`, contando a partir de zero. Ele 
 
 Escreve o texto na posição indicada pelo bloco, avança a linha do bloco e retorna o mesmo mapa. Você também pode chamar com ponto: `b.escreva_em("Q W E")`. O texto não pode conter quebras de linha (`\n`). O conteúdo à esquerda na mesma linha é preservado.
 
-```text
+```expressa
 b = bloco(0, 27)
 b.escreva_em("Q W E R T")
 ```
@@ -766,7 +766,7 @@ b.escreva_em("Q W E R T")
 
 Desenha gráficos de funções no plano cartesiano, com o eixo y crescendo para cima. Um **documento** reúne os gráficos exibidos em uma janela. Chamadas de `mostre` para o mesmo documento atualizam e trazem essa janela para a frente.
 
-```text
+```expressa
 importe "mat"
 cart = importe "cartesiano"
 
@@ -815,7 +815,7 @@ Cria desenhos em uma tela de pixels. Cada tela gráfica é representada por um m
 
 As cores aceitas por `cor(g, cor)` e `fundo(g, cor)` são `normal`, `preto`, `vermelho`, `verde`, `amarelo`, `azul`, `magenta`, `ciano`, `branco` e `transparente`. Use um texto (`"azul"`) ou a forma equivalente `:azul`. `cores()` devolve uma lista nova com esses nomes. `rgb(vermelho, verde, azul)` cria um texto `"#RRGGBB"`, aceito por `cor` e `fundo`; cada componente deve ser um inteiro de 0 a 255. Também é possível passar o texto hexadecimal diretamente, com letras maiúsculas ou minúsculas. Valores inválidos produzem erro, sem ajuste automático. `fundo(g, cor)` define a cor de fundo. `como_imagem(g)` converte o desenho em um valor do tipo `imagem`, preservando as áreas transparentes.
 
-```
+```expressa
 tela_grafica = importe "tela_grafica"
 g = tela_grafica::nova(320, 200)
 g.tela_grafica::cor(:azul)
@@ -839,7 +839,7 @@ g.tela_grafica::salve("casa.png")
 
 Para jogos e animações, prefira o laço gráfico em vez de um `enquanto` com `evento()` e `durma()`. `laco_grafico(g)` (também `laço_gráfico`) cria o laço; `execute(l, config)` o inicia e espera que ele termine. `config` é um mapa com exatamente três opções: `:fps` (quadros por segundo), `:eventos` (função que recebe `ev` e `dt`) e `:desenho` (função que recebe a tela). A cada quadro, o laço lê a entrada, chama `eventos(ev, dt)`, apaga o desenho, chama `desenho(g)` e mostra o resultado. `ev` é o mesmo mapa devolvido por `evento()`; `dt` é o tempo, em segundos (ou fração de segundos), desde a chamada anterior. `pare_laco(l)` (também `pare_laço`, ou `l.tela_grafica::pare()`) encerra o laço depois do quadro atual. Fechar a janela também encerra. Dentro das funções do laço, não chame `evento()`, `mostre()` nem `durma()`.
 
-```text
+```expressa
 tela_grafica = importe "tela_grafica"
 g = tela_grafica::nova(160, 144, 4)
 l = g.tela_grafica::laco_grafico()
@@ -867,7 +867,7 @@ Para desenhar com `tela_grafica::imagem`, você pode passar um valor de imagem, 
 
 Sem opções, `(x, y)` indica o canto superior esquerdo. O quinto argumento opcional é um mapa com `:eixo` (outro mapa com `:x` e `:y`) e/ou `:angulo`. O ponto local indicado pelo eixo fica em `(x, y)` na tela, e a imagem gira ao redor dele. Os padrões são eixo `(0, 0)` e ângulo `0`; ângulos positivos giram no sentido horário. O eixo aceita números finitos, fracionários ou fora da imagem. Um eixo informado exige ambos os campos; chaves desconhecidas produzem erro. As opções são copiadas ao desenhar. O ângulo numérico isolado foi substituído pelo mapa de opções.
 
-```
+```expressa
 img = importe "imagem"
 figura = img::carregue("tartaruga.png")
 g.tela_grafica::imagem(figura, 160, 100, mapa([
@@ -897,7 +897,7 @@ Define a semente usada por `aleatorio`. A mesma semente produz a mesma sequênci
 
 Valor, não função: `pi`, não `pi()`.
 
-```text
+```expressa
 area = pi * r * r
 ```
 
@@ -935,7 +935,7 @@ As funções deste módulo exigem `importe "sistema"`.
 
 Pausa a execução pelo número de segundos informado. Aceita valores fracionários, como `durma(0.5)` para meio segundo. `durma(0)` não espera.
 
-```text
+```expressa
 importe "sistema"
 durma(1)
 ```
@@ -968,7 +968,7 @@ O construtor é `matriz::nova(linhas)` quando o módulo tem o apelido `matriz`. 
 
 Para gráficos, `A.xy(x, y)` lê `A[y, x]` e `A.xy(x, y, valor)` altera essa célula, devolvendo a mesma matriz para encadear chamadas. Ambas usam coordenadas inteiras em base zero e os mesmos limites do acesso por índices. A escrita exige um número e é visível por outras referências à matriz.
 
-```text
+```expressa
 A = nova([[1, 2, 3], [4, 5, 6]])
 A[0, 1]          // 2
 A.xy(1, 0)       // 2: x é coluna, y é linha
@@ -997,7 +997,7 @@ Os caminhos relativos partem da pasta do arquivo `.lep`. No expressa-aula, parte
 
 Lê o arquivo e retorna uma lista de textos, um por linha, sem as quebras de linha. Se o arquivo estiver vazio, retorna `[]`. Falhas de leitura geram erro e podem ser tratadas com `se_falhar`.
 
-```text
+```expressa
 linhas = leia_arquivo("dados.txt") se_falhar { [] }
 ```
 
@@ -1029,7 +1029,7 @@ Movem ou copiam a origem para o destino. Se o destino for uma pasta, o arquivo �
 
 `junte_caminho`, `nome_do_arquivo`, `pasta_de` e `extensao` montam ou consultam o texto de um caminho, sem acessar seu conteúdo. `pasta_atual()` é a pasta do terminal; os caminhos relativos das outras funções partem da pasta do `.lep`:
 
-```text
+```expressa
 entrada = junte_caminho(pasta_atual(), argumentos[0])
 ```
 
@@ -1037,7 +1037,7 @@ entrada = junte_caminho(pasta_atual(), argumentos[0])
 
 `leia_bytes` lê o arquivo sem alterar as quebras de linha e retorna uma lista de números de 0 a 255. Sem caminho, lê a entrada padrão até o fim; no expressa-aula, informe um caminho. `texto_utf8` converte essa lista em texto. O modo padrão, `:estrito`, gera erro com bytes que não formam UTF-8; `:substitua` troca esses bytes por `�`, e `:ignore` os descarta.
 
-```text
+```expressa
 texto = texto_utf8(leia_bytes("dados.txt"), :substitua)
 ```
 
@@ -1045,7 +1045,7 @@ texto = texto_utf8(leia_bytes("dados.txt"), :substitua)
 
 Leem e gravam um CSV simples, separado por vírgulas e sem tratamento de campos entre aspas. `leia_csv` retorna uma lista de listas de **texto**. `salve_csv` substitui o conteúdo do arquivo.
 
-```text
+```expressa
 dados = leia_csv("pessoas.csv")
 salve_csv("saida.csv", [["Ana", 25]])
 ```
@@ -1077,14 +1077,14 @@ O último argumento pode ser um mapa de opções:
 
 Executa as etapas e espera que terminem. Retorna um mapa com `:codigo` (código de saída), `:ok` (sucesso ou falha), `:saida` (linhas da saída padrão) e `:erro` (linhas da saída de erro). Por padrão, um código diferente de zero não gera um erro da linguagem; consulte `:ok` ou use a opção `:exija`.
 
-```text
+```expressa
 filtro = funcao(linha, oque) { se linha contem oque { linha } }
 n = execute("ls", [filtro, ".txt"], ["wc", "-l"]):saida[0]
 r = execute("git status --short")
 se nao r:ok { escreva_erro(r:erro) }
 ```
 
-```text
+```expressa
 execute(["vim", "notas.txt"], mapa([:terminal -> verdadeiro]))
 execute("cargo build", mapa([:terminal -> verdadeiro, :exija -> verdadeiro]))
 ```
@@ -1093,7 +1093,7 @@ execute("cargo build", mapa([:terminal -> verdadeiro, :exija -> verdadeiro]))
 
 Inicia o comando e retorna um processo que pode ser percorrido com `para … em`. Cada linha fica disponível à medida que chega. Sair do laço encerra o comando. A saída de erro é mostrada na tela.
 
-```text
+```expressa
 para linha em linhas_de("tail -f app.log") {
     se linha contem "xxx" { escreva(linha) }
     se linha contem "FIM" { pare }
