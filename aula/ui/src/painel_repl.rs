@@ -12,7 +12,9 @@ use expressa::runtime::{
 };
 use gtk::glib;
 use gtk::prelude::*;
-use gtk::{Box as GtkBox, Button, Entry, Label, Orientation, ScrolledWindow, TextView};
+use gtk::{Box as GtkBox, Button, Orientation, ScrolledWindow};
+
+use crate::console::Console;
 
 const INTERVALO_CONSULTA: Duration = Duration::from_millis(30);
 const TEMPO_POR_QUADRO: Duration = Duration::from_millis(4);
@@ -21,26 +23,24 @@ const BYTES_POR_QUADRO: usize = 64 * 1024;
 const MAX_CARACTERES_SAIDA: i32 = 256 * 1024;
 const MAX_HISTORICO: usize = 100;
 
-type Trechos = Vec<(Option<&'static str>, String)>;
+type Trechos = Vec<(FluxoRepl, String)>;
 
-fn acrescentar(trechos: &mut Trechos, texto: String, tag: Option<&'static str>) {
+fn acrescentar(trechos: &mut Trechos, texto: String, fluxo: FluxoRepl) {
     if texto.is_empty() {
         return;
     }
     if let Some((anterior, conteudo)) = trechos.last_mut()
-        && *anterior == tag
+        && *anterior == fluxo
     {
         conteudo.push_str(&texto);
     } else {
-        trechos.push((tag, texto));
+        trechos.push((fluxo, texto));
     }
 }
 
 pub struct PainelRepl {
     pub widget: GtkBox,
-    saida: TextView,
-    entrada: Entry,
-    prompt: Label,
+    console: Console,
     sessao: RefCell<Option<CanalRepl>>,
     consulta: RefCell<Option<glib::SourceId>>,
     stdout: RefCell<TextoRepl>,
@@ -51,48 +51,35 @@ pub struct PainelRepl {
     historico: RefCell<Vec<String>>,
     /// Position while walking the history with ↑/↓ (`len` = new line).
     no_historico: Cell<usize>,
+    rascunho: RefCell<String>,
 }
 
 impl PainelRepl {
     pub fn new() -> Rc<Self> {
-        let saida = TextView::builder()
-            .editable(false)
-            .cursor_visible(false)
-            .monospace(true)
-            .wrap_mode(gtk::WrapMode::WordChar)
-            .left_margin(6)
-            .build();
-        let tabela = saida.buffer().tag_table();
-        let erro = gtk::TextTag::new(Some("erro"));
-        erro.set_foreground(Some("#d32f2f"));
-        let eco = gtk::TextTag::new(Some("eco"));
-        eco.set_foreground_rgba(Some(&gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0)));
-        tabela.add(&erro);
-        tabela.add(&eco);
+        let console = Console::new();
+        let view = &console.view;
+        view.set_left_margin(6);
+        view.set_right_margin(6);
+        view.set_top_margin(4);
+        view.set_bottom_margin(4);
+        view.buffer().set_enable_undo(false);
         let rolagem = ScrolledWindow::builder()
-            .child(&saida)
+            .child(view)
+            .min_content_height(56)
             .vexpand(true)
             .hexpand(true)
             .build();
-        let prompt = Label::new(Some(">"));
-        prompt.add_css_class("monospace");
-        let entrada = Entry::builder()
-            .hexpand(true)
-            .placeholder_text("digite uma expressão e Enter (ex.: 2 + 3, escreva(\"oi\"))")
-            .build();
-        entrada.set_max_length((REPL_MAX_CODIGO - 1) as i32);
         let parar = Button::with_label("Parar");
         parar.set_sensitive(false);
-        parar.set_tooltip_text(Some("Interrompe a linha que está rodando"));
+        parar.set_tooltip_text(Some("Interrompe a avaliação atual (Ctrl+C)"));
         let limpar = Button::with_label("Limpar");
+        limpar.set_tooltip_text(Some("Limpa o histórico visível (Ctrl+L)"));
         let reiniciar = Button::with_label("Reiniciar");
         reiniciar.set_tooltip_text(Some("Começa de novo: esquece as variáveis"));
         let linha = GtkBox::new(Orientation::Horizontal, 6);
         linha.set_margin_start(6);
         linha.set_margin_end(6);
         linha.set_margin_bottom(4);
-        linha.append(&prompt);
-        linha.append(&entrada);
         linha.append(&parar);
         linha.append(&limpar);
         linha.append(&reiniciar);
@@ -102,9 +89,7 @@ impl PainelRepl {
 
         let painel = Rc::new(Self {
             widget,
-            saida,
-            entrada,
-            prompt,
+            console,
             sessao: RefCell::new(None),
             consulta: RefCell::new(None),
             stdout: RefCell::new(TextoRepl::default()),
@@ -113,24 +98,15 @@ impl PainelRepl {
             pendente: RefCell::new(String::new()),
             historico: RefCell::new(Vec::new()),
             no_historico: Cell::new(0),
+            rascunho: RefCell::new(String::new()),
         });
-        painel.escrever(
-            "REPL da Expressa: cada linha roda na hora e as variáveis ficam para as próximas.\n",
-            Some("eco"),
-        );
-        {
-            let p = Rc::downgrade(&painel);
-            painel.entrada.connect_activate(move |_| {
-                if let Some(p) = p.upgrade() {
-                    p.enviar();
-                }
-            });
-        }
+        painel.abrir_prompt();
         {
             let p = Rc::downgrade(&painel);
             parar.connect_clicked(move |_| {
                 if let Some(p) = p.upgrade() {
                     p.parar();
+                    p.focar();
                 }
             });
         }
@@ -138,7 +114,8 @@ impl PainelRepl {
             let p = Rc::downgrade(&painel);
             limpar.connect_clicked(move |_| {
                 if let Some(p) = p.upgrade() {
-                    p.saida.buffer().set_text("");
+                    p.console.clear_scrollback();
+                    p.focar();
                 }
             });
         }
@@ -150,7 +127,7 @@ impl PainelRepl {
                 }
             });
         }
-        painel.historico_com_setas();
+        painel.configurar_teclas();
         {
             let p = Rc::downgrade(&painel);
             painel.widget.connect_destroy(move |_| {
@@ -170,92 +147,79 @@ impl PainelRepl {
     }
 
     pub fn focar(&self) {
-        self.entrada.grab_focus();
+        self.console.view.grab_focus();
     }
 
-    fn escrever(&self, texto: &str, tag: Option<&str>) {
-        let buffer = self.saida.buffer();
-        let mut fim = buffer.end_iter();
-        match tag {
-            Some(t) => buffer.insert_with_tags_by_name(&mut fim, texto, &[t]),
-            None => buffer.insert(&mut fim, texto),
+    fn escrever(&self, texto: &str, fluxo: FluxoRepl) {
+        match fluxo {
+            FluxoRepl::Stdout => self.console.stdout(texto),
+            FluxoRepl::Stderr => self.console.stderr(texto),
         }
-        crate::console::trim_output(&buffer);
-        let excesso = buffer.char_count() - MAX_CARACTERES_SAIDA;
-        if excesso > 0 {
-            let mut inicio = buffer.start_iter();
-            let mut fim = buffer.iter_at_offset(excesso);
-            buffer.delete(&mut inicio, &mut fim);
-        }
-        let mut fim = buffer.end_iter();
-        self.saida.scroll_to_iter(&mut fim, 0.0, false, 0.0, 0.0);
+        let buffer = self.console.view.buffer();
+        self.console.trim_scrollback(MAX_CARACTERES_SAIDA);
+        self.console
+            .view
+            .scroll_to_iter(&mut buffer.end_iter(), 0.0, false, 0.0, 0.0);
+    }
+
+    fn ocupado(&self) -> bool {
+        self.sessao
+            .borrow()
+            .as_ref()
+            .is_some_and(|s| s.pendentes() > 0)
+    }
+
+    fn abrir_prompt(&self) {
+        let prompt = if self.pendente.borrow().is_empty() {
+            "expressa> "
+        } else {
+            "       … "
+        };
+        self.console.begin_command(prompt);
+        self.console.trim_scrollback(MAX_CARACTERES_SAIDA);
     }
 
     fn enviar(self: &Rc<Self>) {
+        let Some(entrada) = self.console.input_text() else {
+            return;
+        };
+        if self.ocupado() {
+            if entrada.len() <= REPL_MAX_CODIGO {
+                self.console.commit_input();
+            } else {
+                self.console.view.error_bell();
+            }
+            return;
+        }
+        let entrada = entrada.replace("\r\n", "\n").replace('\r', "\n");
+        if self.pendente.borrow().len() + entrada.len() + 1 > REPL_MAX_CODIGO {
+            self.console.view.error_bell();
+            return;
+        }
         self.garantir();
-        let linha = self.entrada.text().to_string();
         if self.sessao.borrow().is_none() {
             return;
         }
-        if linha.is_empty() && self.reenviar_pendente() {
+        self.console.commit_input();
+        let mut codigo = std::mem::take(&mut *self.pendente.borrow_mut());
+        if codigo.is_empty() && matches!(entrada.trim(), "limpe" | "cls" | "limpe_tela") {
+            self.console.clear();
+            self.resetar_historico();
+            self.abrir_prompt();
             return;
         }
-        if self.pendente.borrow().len() + linha.len() + 1 > REPL_MAX_CODIGO {
-            self.escrever(
-                "código grande demais para o REPL (limite: 64 KiB)\n",
-                Some("erro"),
-            );
+        codigo.push_str(&entrada);
+        codigo.push('\n');
+        if expressa::parser::needs_more_input(&codigo) {
+            *self.pendente.borrow_mut() = codigo;
+            self.abrir_prompt();
             return;
         }
-        self.entrada.set_text("");
-        let primeira = self.pendente.borrow().is_empty();
-        if primeira && matches!(linha.trim(), "limpe" | "cls" | "limpe_tela") {
-            self.saida.buffer().set_text("");
+        if codigo.trim().is_empty() {
+            self.resetar_historico();
+            self.abrir_prompt();
             return;
         }
-        if primeira && linha.trim().is_empty() {
-            return;
-        }
-        {
-            let mut h = self.historico.borrow_mut();
-            if !linha.trim().is_empty() && h.last() != Some(&linha) {
-                h.push(linha.clone());
-                if h.len() > MAX_HISTORICO {
-                    h.remove(0);
-                }
-            }
-            self.no_historico.set(h.len());
-        }
-        let eco = if primeira { "> " } else { "... " };
-        self.escrever(&format!("{eco}{linha}\n"), Some("eco"));
-        let codigo = {
-            let mut p = self.pendente.borrow_mut();
-            p.push_str(&linha);
-            p.push('\n');
-            if expressa::parser::needs_more_input(&p) {
-                self.prompt.set_text("...");
-                return;
-            }
-            std::mem::take(&mut *p)
-        };
-        self.prompt.set_text(">");
-        self.despachar(codigo);
-    }
-
-    /// Enter on an empty line resends a program the queue refused, without
-    /// folding its lines into the single-line entry.
-    fn reenviar_pendente(self: &Rc<Self>) -> bool {
-        let codigo = self.pendente.borrow().clone();
-        if codigo.is_empty() || expressa::parser::needs_more_input(&codigo) {
-            return false;
-        }
-        self.pendente.borrow_mut().clear();
-        self.prompt.set_text(">");
-        self.despachar(codigo);
-        true
-    }
-
-    fn despachar(self: &Rc<Self>, codigo: String) {
         let resultado = self
             .sessao
             .borrow_mut()
@@ -263,21 +227,26 @@ impl PainelRepl {
             .unwrap()
             .enviar(codigo.clone());
         if let Err(erro) = resultado {
-            self.guardar_recusa(codigo);
-            self.escrever(&format!("{erro}\n"), Some("erro"));
+            self.escrever(&format!("{erro}\n"), FluxoRepl::Stderr);
+            self.abrir_prompt();
+            self.console.replace_input(codigo.trim_end_matches('\n'));
+        } else {
+            codigo.pop();
+            let mut historico = self.historico.borrow_mut();
+            if historico.last() != Some(&codigo) {
+                historico.push(codigo);
+                if historico.len() > MAX_HISTORICO {
+                    historico.remove(0);
+                }
+            }
         }
+        self.resetar_historico();
         self.atualizar_parada();
     }
 
-    fn guardar_recusa(&self, codigo: String) {
-        let visivel = codigo.trim_end_matches('\n');
-        if visivel.contains('\n') {
-            *self.pendente.borrow_mut() = codigo;
-            self.prompt.set_text("...");
-            self.entrada.set_text("");
-        } else {
-            self.entrada.set_text(visivel);
-        }
+    fn resetar_historico(&self) {
+        self.no_historico.set(self.historico.borrow().len());
+        self.rascunho.borrow_mut().clear();
     }
 
     fn iniciar(self: &Rc<Self>) {
@@ -285,7 +254,6 @@ impl PainelRepl {
             Ok(sessao) => {
                 let id = sessao.id();
                 *self.sessao.borrow_mut() = Some(sessao);
-                self.entrada.set_sensitive(true);
                 let p = Rc::downgrade(self);
                 let fonte = glib::timeout_add_local(INTERVALO_CONSULTA, move || {
                     let Some(p) = p.upgrade() else {
@@ -302,22 +270,17 @@ impl PainelRepl {
                 *self.consulta.borrow_mut() = Some(fonte);
             }
             Err(e) => {
-                self.entrada.set_sensitive(false);
+                self.console.cancel_input();
                 self.escrever(
                     &format!("não foi possível iniciar o REPL: {e}\n"),
-                    Some("erro"),
+                    FluxoRepl::Stderr,
                 );
             }
         }
     }
 
     fn atualizar_parada(&self) {
-        self.btn_parar.set_sensitive(
-            self.sessao
-                .borrow()
-                .as_ref()
-                .is_some_and(|s| s.pendentes() > 0),
-        );
+        self.btn_parar.set_sensitive(self.ocupado());
     }
 
     /// One source per session. Work, transfer size and display memory are bounded
@@ -330,6 +293,7 @@ impl PainelRepl {
         let mut bytes = 0;
         let mut trechos = Trechos::new();
         let mut continuar = glib::ControlFlow::Continue;
+        let mut terminou_avaliacao = false;
         for _ in 0..EVENTOS_POR_QUADRO {
             if inicio.elapsed() >= TEMPO_POR_QUADRO || bytes >= BYTES_POR_QUADRO {
                 break;
@@ -342,6 +306,7 @@ impl PainelRepl {
                         ConteudoRepl::Resultado(Ok(Some(s)) | Err(s)) => s.len(),
                         _ => 0,
                     };
+                    terminou_avaliacao |= matches!(evento.conteudo, ConteudoRepl::Resultado(_));
                     if self.mostrar(evento, &mut trechos) {
                         continuar = glib::ControlFlow::Break;
                         break;
@@ -353,25 +318,40 @@ impl PainelRepl {
                     acrescentar(
                         &mut trechos,
                         "a sessão do REPL foi desconectada; aperte Reiniciar\n".into(),
-                        Some("erro"),
+                        FluxoRepl::Stderr,
                     );
                     self.sessao.borrow_mut().as_mut().unwrap().encerrar();
-                    self.entrada.set_sensitive(false);
+                    self.console.cancel_input();
                     continuar = glib::ControlFlow::Break;
                     break;
                 }
             }
         }
-        for (tag, texto) in trechos {
-            self.escrever(&texto, tag);
+        self.escrever_trechos(&mut trechos);
+        if terminou_avaliacao && continuar == glib::ControlFlow::Continue {
+            self.abrir_prompt();
         }
         self.atualizar_parada();
         continuar
     }
 
+    fn escrever_trechos(&self, trechos: &mut Trechos) {
+        for (fluxo, texto) in trechos.drain(..) {
+            self.escrever(&texto, fluxo);
+        }
+    }
+
     fn terminar_texto(&self, trechos: &mut Trechos) {
-        acrescentar(trechos, self.stdout.borrow_mut().terminar(), None);
-        acrescentar(trechos, self.stderr.borrow_mut().terminar(), Some("erro"));
+        acrescentar(
+            trechos,
+            self.stdout.borrow_mut().terminar(),
+            FluxoRepl::Stdout,
+        );
+        acrescentar(
+            trechos,
+            self.stderr.borrow_mut().terminar(),
+            FluxoRepl::Stderr,
+        );
     }
 
     /// Returns true on termination. Reject events from an earlier session.
@@ -386,37 +366,47 @@ impl PainelRepl {
         }
         match evento.conteudo {
             ConteudoRepl::Saida { fluxo, bytes } => {
-                let (decoder, tag) = match fluxo {
-                    FluxoRepl::Stdout => (&self.stdout, None),
-                    FluxoRepl::Stderr => (&self.stderr, Some("erro")),
+                let decoder = match fluxo {
+                    FluxoRepl::Stdout => &self.stdout,
+                    FluxoRepl::Stderr => &self.stderr,
                 };
-                acrescentar(trechos, decoder.borrow_mut().decodificar(&bytes), tag);
+                acrescentar(trechos, decoder.borrow_mut().decodificar(&bytes), fluxo);
+            }
+            ConteudoRepl::Entrada { prompt, resposta } => {
+                self.terminar_texto(trechos);
+                self.escrever_trechos(trechos);
+                self.console.begin_input(&prompt, resposta);
+                self.console.trim_scrollback(MAX_CARACTERES_SAIDA);
             }
             ConteudoRepl::Resultado(resultado) => {
+                self.console.cancel_input();
                 self.terminar_texto(trechos);
                 match resultado {
-                    Ok(Some(valor)) => acrescentar(trechos, format!("{valor}\n"), None),
+                    Ok(Some(valor)) => {
+                        acrescentar(trechos, format!("{valor}\n"), FluxoRepl::Stdout)
+                    }
                     Ok(None) => {}
-                    Err(e) => acrescentar(trechos, format!("{e}\n"), Some("erro")),
+                    Err(e) => acrescentar(trechos, format!("{e}\n"), FluxoRepl::Stderr),
                 }
             }
             ConteudoRepl::Terminou(fim) => {
                 self.terminar_texto(trechos);
-                let (texto, tag) = match fim {
+                let (texto, fluxo) = match fim {
                     FimRepl::Saida(code) => (
                         format!("sessão encerrada (código {code}); aperte Reiniciar\n"),
-                        Some("eco"),
+                        FluxoRepl::Stdout,
                     ),
-                    FimRepl::Encerrada => {
-                        ("sessão encerrada; aperte Reiniciar\n".into(), Some("eco"))
-                    }
+                    FimRepl::Encerrada => (
+                        "sessão encerrada; aperte Reiniciar\n".into(),
+                        FluxoRepl::Stdout,
+                    ),
                     FimRepl::Falha(e) => (
                         format!("falha na sessão: {e}; aperte Reiniciar\n"),
-                        Some("erro"),
+                        FluxoRepl::Stderr,
                     ),
                 };
-                acrescentar(trechos, texto, tag);
-                self.entrada.set_sensitive(false);
+                acrescentar(trechos, texto, fluxo);
+                self.console.cancel_input();
                 return true;
             }
         }
@@ -436,7 +426,7 @@ impl PainelRepl {
         }
         self.sessao.borrow_mut().take();
         self.btn_parar.set_sensitive(false);
-        self.entrada.set_sensitive(false);
+        self.console.cancel_input();
     }
 
     fn reiniciar(self: &Rc<Self>) {
@@ -444,41 +434,103 @@ impl PainelRepl {
         self.pendente.borrow_mut().clear();
         *self.stdout.borrow_mut() = TextoRepl::default();
         *self.stderr.borrow_mut() = TextoRepl::default();
-        self.prompt.set_text(">");
+        self.resetar_historico();
+        self.console.finish_output();
         self.escrever(
             "— sessão nova: as variáveis foram esquecidas —\n",
-            Some("eco"),
+            FluxoRepl::Stdout,
         );
+        self.abrir_prompt();
         self.iniciar();
+        self.focar();
     }
 
-    fn historico_com_setas(self: &Rc<Self>) {
+    fn configurar_teclas(self: &Rc<Self>) {
         let teclas = gtk::ShortcutController::new();
-        for (tecla, passo) in [("Up", -1i32), ("Down", 1)] {
+        teclas.set_propagation_phase(gtk::PropagationPhase::Capture);
+        for tecla in ["Return", "KP_Enter"] {
             let p = Rc::downgrade(self);
-            let Some(trigger) = gtk::ShortcutTrigger::parse_string(tecla) else {
-                continue;
-            };
-            teclas.add_shortcut(gtk::Shortcut::new(
-                Some(trigger),
-                Some(gtk::CallbackAction::new(move |_, _| {
-                    if let Some(p) = p.upgrade() {
-                        p.andar_no_historico(passo);
-                    }
-                    glib::Propagation::Stop
-                })),
-            ));
+            crate::add_shortcut_if(&teclas, tecla, move || {
+                if let Some(p) = p.upgrade() {
+                    p.enviar();
+                }
+                true
+            });
         }
-        self.entrada.add_controller(teclas);
+        for (tecla, passo) in [("Up", -1), ("Down", 1)] {
+            let p = Rc::downgrade(self);
+            crate::add_shortcut_if(&teclas, tecla, move || {
+                p.upgrade().is_some_and(|p| {
+                    if p.ocupado()
+                        || !p.pendente.borrow().is_empty()
+                        || !p.console.history_key_at_boundary(passo < 0)
+                    {
+                        return false;
+                    }
+                    p.andar_no_historico(passo);
+                    true
+                })
+            });
+        }
+        let p = Rc::downgrade(self);
+        crate::add_shortcut_if(&teclas, "<Control>c", move || {
+            p.upgrade().is_some_and(|p| {
+                if p.console.view.buffer().has_selection() {
+                    return false;
+                }
+                p.interromper();
+                true
+            })
+        });
+        let p = Rc::downgrade(self);
+        crate::add_shortcut_if(&teclas, "<Control>l", move || {
+            if let Some(p) = p.upgrade() {
+                p.console.clear_scrollback();
+            }
+            true
+        });
+        self.console.view.add_controller(teclas);
+
+        let p = Rc::downgrade(self);
+        let clique = gtk::GestureClick::new();
+        clique.set_button(1);
+        clique.connect_released(move |_, _, _, _| {
+            if let Some(p) = p.upgrade()
+                && !p.console.view.buffer().has_selection()
+            {
+                p.console.keep_cursor_in_input();
+            }
+        });
+        self.console.view.add_controller(clique);
+    }
+
+    fn interromper(&self) {
+        if self.ocupado() {
+            self.parar();
+        } else if self.console.commit_input() {
+            self.pendente.borrow_mut().clear();
+            self.resetar_historico();
+            self.escrever("^C\n", FluxoRepl::Stdout);
+            self.abrir_prompt();
+        }
     }
 
     fn andar_no_historico(&self, passo: i32) {
-        let h = self.historico.borrow();
-        let novo = (self.no_historico.get() as i32 + passo).clamp(0, h.len() as i32) as usize;
+        let historico = self.historico.borrow();
+        let atual = self.no_historico.get();
+        let novo = atual
+            .saturating_add_signed(passo as isize)
+            .min(historico.len());
+        if novo == atual {
+            return;
+        }
+        if atual == historico.len() {
+            *self.rascunho.borrow_mut() = self.console.input_text().unwrap_or_default();
+        }
         self.no_historico.set(novo);
-        let texto = h.get(novo).map_or("", String::as_str);
-        self.entrada.set_text(texto);
-        self.entrada.set_position(-1);
+        let rascunho = self.rascunho.borrow();
+        self.console
+            .replace_input(historico.get(novo).unwrap_or(&rascunho));
     }
 }
 
@@ -494,6 +546,7 @@ impl Drop for PainelRepl {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gtk::{Label, TextView};
 
     /// Runs the GTK loop until `pronto` or a few seconds pass.
     fn girar_ate(pronto: impl Fn() -> bool) {
@@ -507,13 +560,14 @@ mod tests {
     }
 
     fn texto(p: &PainelRepl) -> String {
-        let b = p.saida.buffer();
+        let b = p.console.view.buffer();
         b.text(&b.start_iter(), &b.end_iter(), false).to_string()
     }
 
     fn digitar(p: &Rc<PainelRepl>, linha: &str) {
-        p.entrada.set_text(linha);
-        p.entrada.emit_activate();
+        assert!(p.console.is_reading(), "no REPL prompt for {linha}");
+        p.console.replace_input(linha);
+        p.enviar();
     }
 
     fn esperando(p: &PainelRepl) -> usize {
@@ -536,7 +590,7 @@ mod tests {
                 t.set(t.get() + 1);
                 glib::ControlFlow::Continue
             });
-            girar_ate(|| p.saida.buffer().char_count() == MAX_CARACTERES_SAIDA);
+            girar_ate(|| p.console.view.buffer().char_count() == MAX_CARACTERES_SAIDA);
             assert!(ticks.get() > 2, "output starved the GTK main loop");
             assert_eq!(esperando(&p), 1, "printing loop unexpectedly finished");
             assert!(texto(&p).contains("açãoação"));
@@ -548,8 +602,8 @@ mod tests {
             assert!(!p.btn_parar.is_sensitive());
             digitar(&p, "2 + 2");
             girar_ate(|| esperando(&p) == 0);
-            assert!(texto(&p).ends_with("4\n"));
-            assert!(p.saida.buffer().char_count() <= MAX_CARACTERES_SAIDA);
+            assert!(texto(&p).ends_with("4\nexpressa> \n"));
+            assert!(p.console.view.buffer().char_count() <= MAX_CARACTERES_SAIDA);
             heartbeat.remove();
         });
     }
@@ -567,17 +621,18 @@ mod tests {
                 assert_ne!(p.sessao.borrow().as_ref().unwrap().id(), antiga);
                 assert_eq!(esperando(&p), 0);
                 digitar(&p, "x = 40");
+                girar_ate(|| esperando(&p) == 0);
                 digitar(&p, "x + 2");
                 assert_eq!(p.drenar(antiga), glib::ControlFlow::Break);
                 assert_eq!(
                     esperando(&p),
-                    2,
+                    1,
                     "stale callback changed new session counts"
                 );
                 girar_ate(|| esperando(&p) == 0);
                 let texto = texto(&p);
                 let nova = texto.rsplit("— sessão nova:").next().unwrap();
-                assert!(nova.ends_with("42\n"), "{nova}");
+                assert!(nova.ends_with("42\nexpressa> \n"), "{nova}");
                 assert!(
                     !nova.contains("ANTIGA"),
                     "old output entered the new session"
@@ -589,7 +644,7 @@ mod tests {
             p.stdout.borrow_mut().decodificar(&[0xc3]);
             p.reiniciar();
             assert!(p.pendente.borrow().is_empty());
-            assert_eq!(p.prompt.text(), ">");
+            assert!(texto(&p).ends_with("expressa> \n"));
             digitar(&p, "x");
             girar_ate(|| esperando(&p) == 0);
             assert!(texto(&p).contains("não definida"));
@@ -601,20 +656,26 @@ mod tests {
     fn scrollback_limits_keep_the_tail_and_stderr_stays_distinct() {
         crate::gtk_test::run(|| {
             let p = PainelRepl::new();
-            p.escrever(&format!("{}fim\n", "antigo\n".repeat(6000)), None);
-            assert!(p.saida.buffer().line_count() <= 5000);
+            p.console.clear();
+            p.escrever(
+                &format!("{}fim\n", "antigo\n".repeat(6000)),
+                FluxoRepl::Stdout,
+            );
+            assert!(p.console.view.buffer().line_count() <= 5000);
             assert!(texto(&p).ends_with("fim\n"));
             p.escrever(
                 &format!("{}fim", "á".repeat(MAX_CARACTERES_SAIDA as usize)),
-                None,
+                FluxoRepl::Stdout,
             );
-            assert_eq!(p.saida.buffer().char_count(), MAX_CARACTERES_SAIDA);
+            assert_eq!(p.console.view.buffer().char_count(), MAX_CARACTERES_SAIDA);
             assert!(texto(&p).ends_with("fim"));
+            p.abrir_prompt();
             digitar(&p, "escreva(\"normal\")");
+            girar_ate(|| esperando(&p) == 0);
             digitar(&p, "escreva_erro(\"atenção\")");
             girar_ate(|| esperando(&p) == 0);
-            let b = p.saida.buffer();
-            let erro = b.tag_table().lookup("erro").unwrap();
+            let b = p.console.view.buffer();
+            let erro = b.tag_table().lookup("stderr").unwrap();
             let (normal, _) = b
                 .start_iter()
                 .forward_search("normal\n", gtk::TextSearchFlags::TEXT_ONLY, None)
@@ -629,21 +690,21 @@ mod tests {
     }
 
     #[test]
-    fn quit_clears_pending_work_stops_polling_and_restart_accepts_input_again() {
+    fn quit_stops_polling_and_restart_accepts_input_again() {
         crate::gtk_test::run(|| {
             let p = PainelRepl::new();
             digitar(&p, "saia(7)");
-            digitar(&p, "enquanto verdadeiro { x = 1 }");
+            assert!(!p.console.is_reading());
             girar_ate(|| p.consulta.borrow().is_none());
             assert_eq!(esperando(&p), 0);
-            assert!(!p.entrada.is_sensitive());
+            assert!(!p.console.view.is_editable());
             assert!(!p.btn_parar.is_sensitive());
             assert!(texto(&p).contains("código 7"));
             p.reiniciar();
             digitar(&p, "6 * 7");
             girar_ate(|| esperando(&p) == 0);
-            assert!(texto(&p).ends_with("42\n"));
-            assert!(p.entrada.is_sensitive());
+            assert!(texto(&p).ends_with("42\nexpressa> \n"));
+            assert!(p.console.view.is_editable());
             p.encerrar();
             assert!(p.consulta.borrow().is_none());
             assert!(p.sessao.borrow().is_none());
@@ -670,7 +731,7 @@ mod tests {
             ui.borrow().window.destroy();
             assert!(p.sessao.borrow().is_none());
             assert!(p.consulta.borrow().is_none());
-            assert!(!p.entrada.is_sensitive());
+            assert!(!p.console.view.is_editable());
         });
     }
 
@@ -701,11 +762,11 @@ mod tests {
             girar_ate(|| p.consulta.borrow().is_none());
             assert!(texto(&p).contains("desconectada; aperte Reiniciar"));
             assert_eq!(esperando(&p), 0);
-            assert!(!p.entrada.is_sensitive());
+            assert!(!p.console.view.is_editable());
             p.reiniciar();
             digitar(&p, "42");
             girar_ate(|| esperando(&p) == 0);
-            assert!(texto(&p).ends_with("42\n"));
+            assert!(texto(&p).ends_with("42\nexpressa> \n"));
         });
     }
 
@@ -728,7 +789,7 @@ mod tests {
                 .child(&root)
                 .build();
             window.present();
-            girar_ate(|| p.entrada.is_mapped() && pane.height() > 0);
+            girar_ate(|| p.console.view.is_mapped() && pane.height() > 0);
             pane.set_position(i32::MAX);
             // Process a frame after forcing the bottom pane to its smallest size.
             let allocated = Rc::new(Cell::new(false));
@@ -738,16 +799,16 @@ mod tests {
                 glib::ControlFlow::Break
             });
             girar_ate(|| allocated.get());
-            let input = p.entrada.compute_bounds(&window).unwrap();
+            let input = p.console.view.compute_bounds(&window).unwrap();
             let bar = status.compute_bounds(&window).unwrap();
-            let (_, natural, _, _) = p.entrada.measure(Orientation::Vertical, -1);
+            let min_height = 56;
             let visible = input.y() >= 0.0
                 && input.y() + input.height() <= bar.y()
-                && input.height() >= natural as f32;
+                && input.height() >= min_height as f32;
             window.close();
             assert!(
                 visible,
-                "REPL input {input:?} (natural height {natural}) overlaps status {bar:?}"
+                "REPL input {input:?} (minimum height {min_height}) overlaps status {bar:?}"
             );
         });
     }
@@ -757,10 +818,12 @@ mod tests {
         crate::gtk_test::run(|| {
             let p = PainelRepl::new();
             digitar(&p, "x = 20");
+            girar_ate(|| esperando(&p) == 0);
             digitar(&p, "se x > 10 {");
-            assert_eq!(p.prompt.text(), "...");
+            assert!(texto(&p).ends_with("       … \n"));
             digitar(&p, "  escreva(\"grande\")");
             digitar(&p, "}");
+            girar_ate(|| esperando(&p) == 0);
             digitar(&p, "x + 1");
             girar_ate(|| texto(&p).contains("21"));
             let t = texto(&p);
@@ -778,6 +841,66 @@ mod tests {
             digitar(&p, "x");
             girar_ate(|| texto(&p).contains("não definida"));
             assert!(texto(&p).contains("não definida"), "{}", texto(&p));
+        });
+    }
+
+    #[test]
+    fn inline_prompt_protects_scrollback_and_recalls_whole_blocks() {
+        crate::gtk_test::run(|| {
+            let p = PainelRepl::new();
+            let buffer = p.console.view.buffer();
+            let inicial = texto(&p);
+            buffer.insert(&mut buffer.start_iter(), "edita");
+            assert_eq!(texto(&p), inicial);
+            assert!(buffer.insert_interactive_at_cursor("se verdadeiro {", true));
+            assert_eq!(p.console.input_text().as_deref(), Some("se verdadeiro {"));
+            p.enviar();
+            digitar(&p, "  escreva(\"bloco\")");
+            digitar(&p, "}");
+            girar_ate(|| esperando(&p) == 0);
+            let anterior = texto(&p);
+            buffer.delete(&mut buffer.start_iter(), &mut buffer.end_iter());
+            assert_eq!(texto(&p), anterior);
+
+            p.console.replace_input("rascunho");
+            p.andar_no_historico(-1);
+            let bloco = "se verdadeiro {\n  escreva(\"bloco\")\n}";
+            assert_eq!(p.console.input_text().as_deref(), Some(bloco));
+            p.andar_no_historico(1);
+            assert_eq!(p.console.input_text().as_deref(), Some("rascunho"));
+            p.console.clear_scrollback();
+            assert_eq!(texto(&p), "expressa> rascunho\n");
+            p.interromper();
+            assert!(texto(&p).ends_with("^C\nexpressa> \n"));
+            digitar(&p, "se verdadeiro {");
+            p.interromper();
+            assert!(p.pendente.borrow().is_empty());
+        });
+    }
+
+    #[test]
+    fn leia_reads_at_the_output_cursor_without_adding_answers_to_history() {
+        crate::gtk_test::run(|| {
+            let p = PainelRepl::new();
+            digitar(&p, "nome = leia(\"Nome?\")");
+            girar_ate(|| p.console.is_reading());
+            assert!(texto(&p).ends_with("Nome? \n"));
+            let buffer = p.console.view.buffer();
+            assert!(buffer.insert_interactive_at_cursor("João", true));
+            p.enviar();
+            girar_ate(|| esperando(&p) == 0);
+            assert!(texto(&p).contains("Nome? João\n"));
+            assert_eq!(p.historico.borrow().as_slice(), ["nome = leia(\"Nome?\")"]);
+            digitar(&p, "nome");
+            girar_ate(|| esperando(&p) == 0);
+            assert!(texto(&p).ends_with("\"João\"\nexpressa> \n"));
+
+            digitar(&p, "leia(\"Cancelar?\")");
+            girar_ate(|| p.console.is_reading());
+            p.interromper();
+            girar_ate(|| esperando(&p) == 0);
+            assert!(texto(&p).contains("interrompido"));
+            assert!(texto(&p).ends_with("expressa> \n"));
         });
     }
 }

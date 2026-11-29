@@ -396,6 +396,14 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         painel.connect_switch_page(move |_, widget, _| {
             if widget == repl_pagina.upcast_ref::<gtk::Widget>() {
                 repl.garantir();
+                let repl = Rc::downgrade(&repl);
+                glib::idle_add_local_once(move || {
+                    if let Some(repl) = repl.upgrade()
+                        && repl.widget.is_mapped()
+                    {
+                        repl.focar();
+                    }
+                });
             }
         });
         painel.set_vexpand(true);

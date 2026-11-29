@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use super::ReplSession;
 use crate::runtime::debug::{DebugAction, DebugCtx, DebugHook};
+use crate::runtime::leia::LeiaHost;
 use crate::runtime::value::Value;
 
 pub const REPL_MAX_CODIGO: usize = 64 * 1024;
@@ -38,18 +39,22 @@ pub enum FimRepl {
     Falha(String),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum ConteudoRepl {
     /// Raw, bounded chunks: decode each stream incrementally, not per event.
     Saida {
         fluxo: FluxoRepl,
         bytes: Vec<u8>,
     },
+    Entrada {
+        prompt: String,
+        resposta: mpsc::Sender<String>,
+    },
     Resultado(Result<Option<String>, String>),
     Terminou(FimRepl),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct EventoRepl {
     pub sessao: IdSessao,
     pub avaliacao: Option<IdAvaliacao>,
@@ -176,7 +181,7 @@ impl CanalRepl {
         match &evento.conteudo {
             ConteudoRepl::Resultado(_) => self.pendentes.retain(|id| Some(*id) != evento.avaliacao),
             ConteudoRepl::Terminou(_) => self.encerrar(),
-            ConteudoRepl::Saida { .. } => {}
+            ConteudoRepl::Saida { .. } | ConteudoRepl::Entrada { .. } => {}
         }
         Ok(evento)
     }
@@ -279,6 +284,50 @@ impl Write for Saida<'_> {
     }
 }
 
+struct Entrada<'a> {
+    sessao: IdSessao,
+    avaliacao: &'a std::cell::Cell<IdAvaliacao>,
+    tx: &'a SyncSender<EventoRepl>,
+    controle: &'a Controle,
+}
+
+impl LeiaHost for Entrada<'_> {
+    fn read_all_bytes(&mut self) -> Result<Vec<u8>, String> {
+        Ok(Vec::new())
+    }
+
+    fn read_all_lines(&mut self) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+
+    fn ask(&mut self, prompt: &str) -> Result<String, String> {
+        let id = self.avaliacao.get();
+        let (resposta, rx) = mpsc::channel();
+        enviar_evento(
+            self.tx,
+            self.controle,
+            EventoRepl {
+                sessao: self.sessao,
+                avaliacao: Some(id),
+                conteudo: ConteudoRepl::Entrada {
+                    prompt: limitar(prompt.to_owned()),
+                    resposta,
+                },
+            },
+            true,
+        )
+        .map_err(|e| e.to_string())?;
+        while !self.controle.interrompida(id) {
+            match rx.recv_timeout(INTERVALO_PARADA) {
+                Ok(linha) => return Ok(linha),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err("fim da entrada".into()),
+            }
+        }
+        Err("interrompido".into())
+    }
+}
+
 struct Parada {
     controle: Arc<Controle>,
     avaliacao: std::rc::Rc<std::cell::Cell<IdAvaliacao>>,
@@ -331,6 +380,12 @@ fn executar(
         ..out
     };
     let mut input = io::Cursor::new(String::new());
+    let mut entrada = Entrada {
+        sessao: id,
+        avaliacao: &avaliacao,
+        tx,
+        controle,
+    };
     let mut session = ReplSession::with_hook(
         &mut input,
         &mut out,
@@ -340,6 +395,7 @@ fn executar(
             avaliacao: avaliacao.clone(),
         }),
     );
+    session.vm.leia_host = Some(&mut entrada);
     while let Ok(pedido) = linhas.recv() {
         if controle.encerrar.load(Ordering::SeqCst) {
             break;
@@ -539,6 +595,29 @@ mod tests {
     }
 
     #[test]
+    fn input_requests_receive_their_own_reply_and_stop_is_cancellable() {
+        let mut c = CanalRepl::nova().unwrap();
+        let id = c.enviar("leia(\"Nome?\")".into()).unwrap();
+        let evento = proximo(&mut c);
+        assert_eq!(evento.avaliacao, Some(id));
+        let ConteudoRepl::Entrada { prompt, resposta } = evento.conteudo else {
+            panic!("expected input request");
+        };
+        assert_eq!(prompt, "Nome?");
+        resposta.send("João".into()).unwrap();
+        assert_eq!(resultado(&mut c, id).2, Ok(Some("\"João\"".into())));
+
+        let id = c.enviar("leia()".into()).unwrap();
+        let evento = proximo(&mut c);
+        assert!(matches!(&evento.conteudo, ConteudoRepl::Entrada { .. }));
+        c.parar();
+        assert_eq!(resultado(&mut c, id).2, Err("interrompido".into()));
+        drop(evento);
+        let id = c.enviar("3 + 4".into()).unwrap();
+        assert_eq!(resultado(&mut c, id).2, Ok(Some("7".into())));
+    }
+
+    #[test]
     fn full_output_queue_is_cancellable_without_a_consumer() {
         for shutdown in [false, true] {
             let (tx, rx) = mpsc::sync_channel(1);
@@ -564,7 +643,12 @@ mod tests {
             esperar(|| worker.is_finished());
             assert!(worker.join().unwrap().is_err());
             // Nothing drained or dropped from the original full queue.
-            assert_eq!(rx.try_recv().unwrap(), evento());
+            let recebido = rx.try_recv().unwrap();
+            assert_eq!(recebido.sessao, IdSessao(1));
+            assert_eq!(recebido.avaliacao, Some(IdAvaliacao(1)));
+            assert!(matches!(recebido.conteudo,
+                ConteudoRepl::Saida { fluxo: FluxoRepl::Stdout, bytes } if bytes == b"a"
+            ));
         }
     }
 
@@ -592,10 +676,10 @@ mod tests {
         let a = c.enviar("saia(7)".into()).unwrap();
         c.enviar("enquanto verdadeiro { x = 1 }".into()).unwrap();
         assert_eq!(resultado(&mut c, a).2, Ok(None));
-        assert_eq!(
+        assert!(matches!(
             proximo(&mut c).conteudo,
             ConteudoRepl::Terminou(FimRepl::Saida(7))
-        );
+        ));
         esperar(|| c.finalizada());
         assert_eq!(c.pendentes(), 0);
         assert!(c.enviar("1".into()).is_err());

@@ -12,7 +12,7 @@ use gtk::{TextTag, TextView};
 struct Input {
     start: gtk::TextMark,
     end: gtk::TextMark,
-    reply: Sender<String>,
+    reply: Option<Sender<String>>,
 }
 
 pub struct Console {
@@ -68,7 +68,10 @@ impl Console {
             if let Some(input) = state.borrow().as_ref() {
                 let start = buf.iter_at_mark(&input.start).offset();
                 let end = buf.iter_at_mark(&input.end).offset();
-                if at.offset() < start || at.offset() > end || text.contains(['\n', '\r']) {
+                if at.offset() < start
+                    || at.offset() > end
+                    || (input.reply.is_some() && text.contains(['\n', '\r']))
+                {
                     buf.stop_signal_emission_by_name("insert-text");
                 }
             }
@@ -179,10 +182,24 @@ impl Console {
 
     /// `leia` edits only the remainder of the selected output line.
     pub fn begin_input(&self, prompt: &str, reply: Sender<String>) {
-        self.pela_ide(|| self.begin_input_agora(prompt, reply));
+        self.pela_ide(|| self.begin_input_agora(prompt, Some(reply)));
     }
 
-    fn begin_input_agora(&self, prompt: &str, reply: Sender<String>) {
+    pub fn begin_command(&self, prompt: &str) {
+        self.finish_output();
+        self.pela_ide(|| self.begin_input_agora(prompt, None));
+    }
+
+    pub fn finish_output(&self) {
+        self.pela_ide(|| {
+            *self.screen.borrow_mut() = Screen::default();
+            if !self.buffer().end_iter().starts_line() {
+                self.stdout("\n");
+            }
+        });
+    }
+
+    fn begin_input_agora(&self, prompt: &str, reply: Option<Sender<String>>) {
         self.cancel_input();
         if !prompt.is_empty() {
             self.stdout(prompt);
@@ -219,17 +236,90 @@ impl Console {
         buf.remove_tag(&self.readonly_tag, &at, &after);
         let start = buf.create_mark(None, &at, true);
         let end = buf.create_mark(None, &at, false);
+        let focus = reply.is_some();
         *self.input.borrow_mut() = Some(Input { start, end, reply });
         self.view.set_editable(true);
         self.view.set_cursor_visible(true);
         buf.place_cursor(&at);
-        self.view.grab_focus();
+        if focus {
+            self.view.grab_focus();
+        }
         self.view
             .scroll_to_mark(&buf.get_insert(), 0.0, false, 0.0, 0.0);
     }
 
     pub fn is_reading(&self) -> bool {
         self.input.borrow().is_some()
+    }
+
+    pub fn input_text(&self) -> Option<String> {
+        let input = self.input.borrow();
+        let input = input.as_ref()?;
+        let buf = self.buffer();
+        let start = buf.iter_at_mark(&input.start);
+        let end = buf.iter_at_mark(&input.end);
+        Some(buf.text(&start, &end, false).to_string())
+    }
+
+    pub fn replace_input(&self, text: &str) {
+        let input = self.input.borrow();
+        if let Some(input) = input.as_ref() {
+            self.pela_ide(|| {
+                let buf = self.buffer();
+                let mut start = buf.iter_at_mark(&input.start);
+                let mut end = buf.iter_at_mark(&input.end);
+                buf.delete(&mut start, &mut end);
+                buf.insert(&mut start, text);
+                buf.place_cursor(&start);
+            });
+        }
+    }
+
+    pub fn history_key_at_boundary(&self, previous: bool) -> bool {
+        let input = self.input.borrow();
+        let Some(input) = input.as_ref() else {
+            return false;
+        };
+        let buf = self.buffer();
+        let at = buf.iter_at_mark(&buf.get_insert());
+        let boundary = if previous { &input.start } else { &input.end };
+        at.line() == buf.iter_at_mark(boundary).line() && !buf.has_selection()
+    }
+
+    pub fn clear_scrollback(&self) {
+        self.pela_ide(|| {
+            let buf = self.buffer();
+            if let Some(input) = self.input.borrow().as_ref() {
+                let mut line = buf.iter_at_mark(&input.start);
+                line.set_line_offset(0);
+                buf.delete(&mut buf.start_iter(), &mut line);
+                *self.screen.borrow_mut() = Screen::default();
+            } else {
+                self.clear();
+            }
+        });
+    }
+
+    pub fn trim_scrollback(&self, max_chars: i32) {
+        let buf = self.buffer();
+        let extra = buf.char_count() - max_chars;
+        if extra <= 0 {
+            return;
+        }
+        let mut end = buf.iter_at_offset(extra);
+        let mut screen = self.screen.borrow_mut();
+        if let Some(row) = screen.row {
+            if row < end.line() {
+                *screen = Screen::default();
+            } else {
+                if row == end.line() {
+                    screen.col = (screen.col - end.line_offset()).max(0);
+                    screen.start_col = (screen.start_col - end.line_offset()).max(0);
+                }
+                screen.row = Some(row - end.line());
+            }
+        }
+        self.pela_ide(|| buf.delete(&mut buf.start_iter(), &mut end));
     }
 
     /// Enter while reading: the typed text becomes part of the output.
@@ -254,7 +344,9 @@ impl Console {
             screen.start_col = 0;
             screen.partial.clear();
         }
-        let _ = input.reply.send(line);
+        if let Some(reply) = input.reply {
+            let _ = reply.send(line);
+        }
         true
     }
 
@@ -331,6 +423,7 @@ pub fn parse_error_location(line: &str) -> Option<(String, u32)> {
 /// Lines kept in the output pane. A program that never ends keeps only the
 /// tail instead of growing the buffer without limit.
 const MAX_OUTPUT_LINES: i32 = 5000;
+const MAX_CURSOR_COLUMN: i32 = 64 * 1024;
 
 /// Drops the oldest lines past [`MAX_OUTPUT_LINES`]; returns how many.
 pub(crate) fn trim_output(buf: &gtk::TextBuffer) -> i32 {
@@ -488,7 +581,10 @@ fn parse_cup(params: &str) -> (i32, i32) {
     {
         col = p.parse().unwrap_or(1);
     }
-    (row.max(1), col.max(1))
+    (
+        row.clamp(1, MAX_OUTPUT_LINES),
+        col.clamp(1, MAX_CURSOR_COLUMN),
+    )
 }
 
 fn ensure_line(buf: &gtk::TextBuffer, row: i32) {
