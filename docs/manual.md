@@ -10,7 +10,7 @@ Este manual reúne a sintaxe, as operações e as funções da Expressa para con
 | [Folha de consulta](folha-de-consulta.md) | resumo da sintaxe e das funções |
 | [Especificação](especificacao-linguagem.md) | regras detalhadas para quem implementa a linguagem |
 
-No expressa-aula, pressione **F1** para consultar a ajuda das funções. Você também pode chamar `ajuda("escreva")` em um programa ou no REPL, o modo interativo. As fichas usadas pela ajuda estão em `docs/nativas/` no repositório.
+No expressa-aula, **F1** mostra a ajuda do símbolo sob o cursor quando ele é reconhecido. Em outros contextos, abre a busca de funções nativas ao lado do código. Você também pode abrir a busca em **Ajuda → Funções nativas** ou chamar `ajuda("escreva")` em um programa ou no REPL. As fichas usadas pela ajuda estão em `docs/nativas/` no repositório.
 
 Os programas são salvos em arquivos com a extensão `.lep`. Os índices começam em **0**. Em uma coleção não vazia, o último índice é o tamanho menos um; índices negativos geram erro. Nas fatias, o índice final não é incluído: `[0..2]` contém os índices 0 e 1. Quando o índice final é omitido, como em `[2..]`, a fatia vai até o fim.
 

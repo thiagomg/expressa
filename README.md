@@ -56,7 +56,10 @@ O formato [EXB v2](docs/exb.md) inclui fonte para diagnósticos, valida instruç
 
 Um [perfil mínimo de compilação](docs/runtime-profiles.md) mantém bytecode, EXB e `avalie`, excluindo o executor AST, gráficos, processos e terminal interativo com `--no-default-features`. O build padrão continua completo.
 
-Pacote `.deb` (Ubuntu 24.04 e 26.04, via Docker): `./empacotar-deb.sh`. Os arquivos saem em `dist/`.
+Para gerar pacotes `.deb` para Ubuntu 24.04 e 26.04 via Docker, execute
+`./empacotar-deb.sh`. Para escolher outras versões, passe as tags numéricas
+das imagens oficiais, por exemplo, `./empacotar-deb.sh 26.10`. Os arquivos
+saem em `dist/`.
 
 ### Builds no GitHub
 

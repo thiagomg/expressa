@@ -40,6 +40,10 @@
         </context>
       </include>
     </context>
+    <!-- Consume :: before the single-colon key rule can match its second colon. -->
+    <context id="module-access">
+      <match>::</match>
+    </context>
     <context id="key-ident" style-ref="string">
       <match>:[A-Za-zÀ-ÿ_][A-Za-zÀ-ÿ0-9_]*</match>
     </context>
@@ -255,6 +259,7 @@
         <context ref="line-comment"/>
         <context ref="block-comment"/>
         <context ref="string"/>
+        <context ref="module-access"/>
         <context ref="key-ident"/>
         <context ref="number"/>
         <context ref="boolean"/>

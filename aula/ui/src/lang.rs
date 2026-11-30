@@ -739,6 +739,29 @@ mod tests {
     }
 
     #[test]
+    fn module_separator_and_map_keys_have_distinct_highlighting() {
+        use sourceview5::prelude::*;
+
+        crate::gtk_test::run(|| {
+            let language = crate::language_manager().language("expressa").unwrap();
+            let buffer = sourceview5::Buffer::with_language(&language);
+            let scheme = sourceview5::StyleSchemeManager::default()
+                .scheme("classic")
+                .unwrap();
+            buffer.set_style_scheme(Some(&scheme));
+            buffer.set_text("cel.tela::cor\ncel:altura\n:chave\ncor");
+            buffer.ensure_highlight(&buffer.start_iter(), &buffer.end_iter());
+
+            let tags = |line, column| buffer.iter_at_line_offset(line, column).unwrap().tags();
+            assert_eq!(tags(0, 8), tags(0, 9));
+            assert_ne!(tags(0, 9), tags(1, 3));
+            assert_eq!(tags(1, 3), tags(2, 0));
+            assert_eq!(tags(0, 10), tags(3, 0));
+            assert_ne!(tags(0, 10), tags(0, 9));
+        });
+    }
+
+    #[test]
     fn natives_from_the_interpreter() {
         let pinte = native("pinte").unwrap();
         assert_eq!(pinte.module, Some("tela"));

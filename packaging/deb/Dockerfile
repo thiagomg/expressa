@@ -1,6 +1,8 @@
+# check=skip=InvalidDefaultArgInFrom
+
 # Image with GTK, protobuf and Rust enough to build Expressa .deb packages.
-# UBUNTU_VERSION is 24.04 or 26.04 (the host script builds both).
-ARG UBUNTU_VERSION=24.04
+# Pass --build-arg UBUNTU_VERSION=<YY.MM> to select an official Ubuntu image.
+ARG UBUNTU_VERSION
 FROM ubuntu:${UBUNTU_VERSION}
 
 ENV DEBIAN_FRONTEND=noninteractive \

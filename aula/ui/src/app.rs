@@ -192,7 +192,7 @@ pub(crate) struct Ui {
     pub(crate) painel_inferior: gtk::Notebook,
     pub(crate) busca: Option<Rc<busca_projeto::PainelBusca>>,
     pub(crate) repl: Rc<painel_repl::PainelRepl>,
-    pub(crate) ajuda_win: RefCell<Option<gtk::Window>>,
+    pub(crate) ajuda: Rc<crate::ajuda::PainelAjuda>,
 }
 
 pub(crate) type UiRc = Rc<RefCell<Ui>>;

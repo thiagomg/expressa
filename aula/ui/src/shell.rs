@@ -38,40 +38,23 @@ pub(crate) fn encerrar(ui: &UiRc) {
 }
 
 pub(crate) fn fechar_janelas_filhas(ui: &UiRc) {
-    let (graficos, telas_graf, ajuda) = {
+    let (graficos, telas_graf) = {
         let u = ui.borrow();
         (
             Rc::clone(&u.execucao.graficos),
             Rc::clone(&u.execucao.telas_graf),
-            u.ajuda_win.borrow_mut().take(),
         )
     };
     graficos.fechar_janela_destacada();
     telas_graf.fechar_todas();
-    if let Some(w) = ajuda {
-        w.close();
-    }
 }
 
 pub(crate) fn open_ajuda(ui: &UiRc) {
-    if let Some(w) = ui.borrow().ajuda_win.borrow().clone() {
-        if w.is_visible() {
-            w.present();
-            return;
-        }
-        ui.borrow().ajuda_win.borrow_mut().take();
-        w.close();
-    }
-    let w = ajuda::open(&ui.borrow().window);
-    w.set_hide_on_close(false);
-    w.connect_close_request({
-        let ui = Rc::clone(ui);
-        move |_| {
-            ui.borrow().ajuda_win.borrow_mut().take();
-            glib::Propagation::Proceed
-        }
-    });
-    ui.borrow().ajuda_win.borrow_mut().replace(w);
+    let (panel, focus) = {
+        let u = ui.borrow();
+        (Rc::clone(&u.ajuda), gtk::prelude::GtkWindowExt::focus(&u.window))
+    };
+    panel.open(focus.as_ref());
 }
 
 pub(crate) fn connect(button: &impl IsA<Button>, ui: &UiRc, f: impl Fn(&UiRc) + 'static) {
@@ -519,9 +502,14 @@ pub(crate) fn install_css() {
         }
         flowbox.aula-run-bar button:disabled label { color: inherit; }
         menubar { padding: 2px 8px 0 8px; }
-        label.aula-catalogo { font-family: monospace; }
-        label.aula-ajuda-grupo { font-weight: bold; opacity: 0.7; padding-top: 8px; }
-        label.aula-ajuda-tema { font-weight: bold; opacity: 0.55; padding-top: 4px; padding-left: 8px; }
+        .aula-ajuda-topo, .aula-ajuda-detalhes { padding: 10px 12px; }
+        .aula-ajuda row { padding: 5px 12px; }
+        .aula-ajuda-assinatura { font-weight: bold; }
+        .aula-ajuda-exemplo {
+            background-color: alpha(currentColor, 0.07);
+            border-radius: 4px;
+            padding: 8px;
+        }
         paned.aula-paned > separator:hover {
             background-color: alpha(currentColor, 0.28);
         }
@@ -593,6 +581,7 @@ pub(crate) fn existing_exemplos_dir() -> Option<PathBuf> {
 }
 
 pub(crate) fn data_dir() -> PathBuf {
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("res");
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
@@ -600,12 +589,22 @@ pub(crate) fn data_dir() -> PathBuf {
         if bundled.join("language-specs").is_dir() {
             return bundled;
         }
+        // Cargo runs the editor from the profile directory and tests from its
+        // deps subdirectory. Use the checkout's assets for both.
+        if Path::new(env!("OUT_DIR"))
+            .ancestors()
+            .nth(3)
+            .is_some_and(|profile| dir.starts_with(profile))
+            && checkout.join("language-specs").is_dir()
+        {
+            return checkout;
+        }
     }
     let share = PathBuf::from("/usr/share/expressa-aula");
     if share.join("language-specs").is_dir() {
         return share;
     }
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("res")
+    checkout
 }
 
 /// GTK 4's GL renderer is often unusable on Intel GMA / Core 2-class GPUs.
@@ -1128,6 +1127,14 @@ pub(crate) mod win32_foreground {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cargo_editor_prefers_checkout_resources_over_the_installed_copy() {
+        assert_eq!(
+            data_dir(),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("res")
+        );
+    }
 
     #[test]
     fn panel_preferences_survive_reopening_and_argument_shortcut_toggles() {

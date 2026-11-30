@@ -337,7 +337,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         painel_inferior: gtk::Notebook::new(),
         busca: None,
         repl: painel_repl::PainelRepl::new(),
-        ajuda_win: RefCell::new(None),
+        ajuda: ajuda::PainelAjuda::new(),
     }));
     registrar_status(&ui);
     let help = make_help(&ui);
@@ -410,10 +410,17 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         bottom.append(painel);
     }
     let editor_col = editor_panes(&ui.borrow().notebook, &bottom);
+    let workspace = Paned::new(Orientation::Horizontal);
+    workspace.add_css_class("aula-paned");
+    workspace.set_start_child(Some(&editor_col));
+    workspace.set_end_child(Some(&ui.borrow().ajuda.widget));
+    workspace.set_resize_start_child(true);
+    workspace.set_resize_end_child(false);
+    workspace.set_shrink_end_child(false);
 
     let main_split = Paned::new(Orientation::Horizontal);
     main_split.add_css_class("aula-paned");
-    main_split.set_start_child(Some(&editor_col));
+    main_split.set_start_child(Some(&workspace));
     main_split.set_end_child(Some(&debug_panel));
     main_split.set_resize_start_child(true);
     main_split.set_resize_end_child(false);

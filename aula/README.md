@@ -44,7 +44,8 @@ A IDE é usada em laboratórios com PCs fracos (Intel Core 2 Duo e semelhantes).
 
 ```bash
 cargo build -p expressa-aula --profile release-lto
-CARGO_PROFILE=release-lto ./empacotar-deb.sh
+# Se você usar outra versão do ubuntu, troque 26.04 pela sua versão
+CARGO_PROFILE=release-lto ./empacotar-deb.sh 26.04
 ```
 
 O binário sai em `target/release-lto/`.
