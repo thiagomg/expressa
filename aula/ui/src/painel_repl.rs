@@ -3,6 +3,7 @@
 //! never freezes the window, and Parar interrupts it.
 
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
@@ -41,6 +42,7 @@ fn acrescentar(trechos: &mut Trechos, texto: String, fluxo: FluxoRepl) {
 pub struct PainelRepl {
     pub widget: GtkBox,
     console: Console,
+    diretorio: RefCell<Option<PathBuf>>,
     sessao: RefCell<Option<CanalRepl>>,
     consulta: RefCell<Option<glib::SourceId>>,
     stdout: RefCell<TextoRepl>,
@@ -90,6 +92,7 @@ impl PainelRepl {
         let painel = Rc::new(Self {
             widget,
             console,
+            diretorio: RefCell::new(None),
             sessao: RefCell::new(None),
             consulta: RefCell::new(None),
             stdout: RefCell::new(TextoRepl::default()),
@@ -148,6 +151,17 @@ impl PainelRepl {
 
     pub fn focar(&self) {
         self.console.view.grab_focus();
+    }
+
+    pub fn definir_diretorio(&self, diretorio: Option<PathBuf>) {
+        if *self.diretorio.borrow() == diretorio {
+            return;
+        }
+        self.diretorio.replace(diretorio);
+        let tem_sessao = self.sessao.borrow().is_some();
+        if tem_sessao {
+            self.resetar_sessao("— projeto trocado: as variáveis foram esquecidas —\n");
+        }
     }
 
     fn escrever(&self, texto: &str, fluxo: FluxoRepl) {
@@ -250,7 +264,11 @@ impl PainelRepl {
     }
 
     fn iniciar(self: &Rc<Self>) {
-        match CanalRepl::nova() {
+        let sessao = match self.diretorio.borrow().clone() {
+            Some(diretorio) => CanalRepl::em_diretorio(diretorio),
+            None => CanalRepl::nova(),
+        };
+        match sessao {
             Ok(sessao) => {
                 let id = sessao.id();
                 *self.sessao.borrow_mut() = Some(sessao);
@@ -430,19 +448,20 @@ impl PainelRepl {
     }
 
     fn reiniciar(self: &Rc<Self>) {
+        self.resetar_sessao("— sessão nova: as variáveis foram esquecidas —\n");
+        self.iniciar();
+        self.focar();
+    }
+
+    fn resetar_sessao(&self, mensagem: &str) {
         self.encerrar();
         self.pendente.borrow_mut().clear();
         *self.stdout.borrow_mut() = TextoRepl::default();
         *self.stderr.borrow_mut() = TextoRepl::default();
         self.resetar_historico();
         self.console.finish_output();
-        self.escrever(
-            "— sessão nova: as variáveis foram esquecidas —\n",
-            FluxoRepl::Stdout,
-        );
+        self.escrever(mensagem, FluxoRepl::Stdout);
         self.abrir_prompt();
-        self.iniciar();
-        self.focar();
     }
 
     fn configurar_teclas(self: &Rc<Self>) {
@@ -572,6 +591,61 @@ mod tests {
 
     fn esperando(p: &PainelRepl) -> usize {
         p.sessao.borrow().as_ref().map_or(0, CanalRepl::pendentes)
+    }
+
+    #[test]
+    fn repl_usa_diretorio_do_projeto_local_ao_abrir_trocar_e_reiniciar() {
+        crate::gtk_test::run(|| {
+            let app = gtk::Application::builder()
+                .application_id("dev.expressa.aula.tests.repl.projeto")
+                .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
+                .build();
+            app.register(None::<&gtk::gio::Cancellable>).unwrap();
+            let ui = crate::build_ui_state(&app, false);
+            let p = ui.borrow().repl.clone();
+            let primeiro = tempfile::tempdir().unwrap();
+            let segundo = tempfile::tempdir().unwrap();
+            let a = primeiro.path().canonicalize().unwrap();
+            let b = segundo.path().canonicalize().unwrap();
+            std::fs::write(a.join("dados.txt"), "projeto inicial\n").unwrap();
+            std::fs::write(b.join("dados.txt"), "outro projeto\n").unwrap();
+            std::fs::write(b.join("modulo.lep"), "resposta = 42\n").unwrap();
+
+            crate::apply_local(&ui, a.clone());
+            digitar(&p, "importe \"arquivo\"");
+            girar_ate(|| esperando(&p) == 0);
+            digitar(&p, "escreva(pasta_atual())");
+            girar_ate(|| esperando(&p) == 0);
+            assert!(
+                texto(&p).ends_with(&format!("{}\nexpressa> \n", a.display())),
+                "{}",
+                texto(&p)
+            );
+            digitar(&p, "valor = leia_arquivo(\"dados.txt\")[0]");
+            girar_ate(|| esperando(&p) == 0);
+            digitar(&p, "valor");
+            girar_ate(|| esperando(&p) == 0);
+            assert!(texto(&p).ends_with("\"projeto inicial\"\nexpressa> \n"));
+
+            crate::apply_local(&ui, b.clone());
+            digitar(&p, "importe \"arquivo\"");
+            girar_ate(|| esperando(&p) == 0);
+            digitar(&p, "leia_arquivo(\"dados.txt\")[0]");
+            girar_ate(|| esperando(&p) == 0);
+            assert!(texto(&p).ends_with("\"outro projeto\"\nexpressa> \n"));
+            digitar(&p, "valor");
+            girar_ate(|| esperando(&p) == 0);
+            assert!(texto(&p).contains("não definida"));
+
+            p.reiniciar();
+            digitar(&p, "m = importe \"./modulo\"");
+            girar_ate(|| esperando(&p) == 0);
+            digitar(&p, "m::resposta");
+            girar_ate(|| esperando(&p) == 0);
+            assert!(texto(&p).ends_with("42\nexpressa> \n"));
+            let janela = ui.borrow().window.clone();
+            janela.destroy();
+        });
     }
 
     #[test]

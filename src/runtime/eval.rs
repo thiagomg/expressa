@@ -95,6 +95,8 @@ pub(crate) struct Vm<'a, 'c> {
     /// Shared: debugger snapshots and closures keep it without copying.
     pub(crate) source: Rc<str>,
     pub(crate) base_dir: PathBuf,
+    /// Working directory supplied by the host for an interactive session.
+    pub(crate) diretorio_sessao: Option<PathBuf>,
     /// Default extension for imports in the executing module. Kept separate
     /// from `file`, which contains the original .lep name for diagnostics.
     pub(crate) import_extension: &'static str,
@@ -688,6 +690,7 @@ impl<'a, 'c> Vm<'a, 'c> {
             file: file.to_string(),
             source: Rc::from(source),
             base_dir: base_dir_of(file),
+            diretorio_sessao: None,
             import_extension: "lep",
             hook,
             stack: Vec::new(),
@@ -860,7 +863,10 @@ impl<'a, 'c> Vm<'a, 'c> {
     pub(crate) fn set_source(&mut self, file: &str, source: &str) {
         self.file = file.to_string();
         self.source = Rc::from(source);
-        self.base_dir = base_dir_of(file);
+        self.base_dir = self
+            .diretorio_sessao
+            .clone()
+            .unwrap_or_else(|| base_dir_of(file));
         self.import_extension = "lep";
     }
 

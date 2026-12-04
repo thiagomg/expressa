@@ -2,6 +2,7 @@
 //! joining it on the UI thread. The command-line REPL keeps its direct I/O.
 use std::collections::VecDeque;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
@@ -93,16 +94,25 @@ pub struct CanalRepl {
 
 impl CanalRepl {
     pub fn nova() -> io::Result<Self> {
-        Self::iniciar(executar)
+        Self::iniciar(|id, linhas, tx, controle| executar(id, linhas, tx, controle, None))
+    }
+
+    /// Starts a session whose relative paths use the given directory.
+    pub fn em_diretorio(diretorio: PathBuf) -> io::Result<Self> {
+        Self::iniciar(move |id, linhas, tx, controle| {
+            executar(id, linhas, tx, controle, Some(diretorio))
+        })
     }
 
     fn iniciar(
-        processar: fn(
+        processar: impl FnOnce(
             IdSessao,
             Receiver<Pedido>,
             &SyncSender<EventoRepl>,
             &Arc<Controle>,
-        ) -> FimRepl,
+        ) -> FimRepl
+        + Send
+        + 'static,
     ) -> io::Result<Self> {
         static PROXIMA_SESSAO: AtomicU64 = AtomicU64::new(1);
         let id = IdSessao(PROXIMA_SESSAO.fetch_add(1, Ordering::Relaxed));
@@ -366,6 +376,7 @@ fn executar(
     linhas: Receiver<Pedido>,
     tx: &SyncSender<EventoRepl>,
     controle: &Arc<Controle>,
+    diretorio: Option<PathBuf>,
 ) -> FimRepl {
     let avaliacao = std::rc::Rc::new(std::cell::Cell::new(IdAvaliacao(0)));
     let mut out = Saida {
@@ -395,6 +406,7 @@ fn executar(
             avaliacao: avaliacao.clone(),
         }),
     );
+    session.vm.diretorio_sessao = diretorio;
     session.vm.leia_host = Some(&mut entrada);
     while let Ok(pedido) = linhas.recv() {
         if controle.encerrar.load(Ordering::SeqCst) {

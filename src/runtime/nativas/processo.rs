@@ -171,10 +171,13 @@ impl Vm<'_, '_> {
                 }
             }
         }
-        let opcoes = match opcoes {
+        let mut opcoes = match opcoes {
             Some(m) => self.opcoes_de(m, span)?,
             None => Opcoes::default(),
         };
+        if opcoes.pasta.is_none() {
+            opcoes.pasta.clone_from(&self.diretorio_sessao);
+        }
         if opcoes.terminal {
             let problema = if erro_ao_vivo {
                 Some(format!("{nome} não aceita :terminal; use execute"))

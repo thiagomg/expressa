@@ -122,7 +122,7 @@ pasta_de = funcao(caminho) { 0 }
 /// Exemplo: extensao("foto.png")
 extensao = funcao(caminho) { 0 }
 
-/// Pasta de onde o programa foi chamado (a do terminal).
+/// Pasta de onde o programa foi chamado. No REPL da Aula, retorna a pasta do projeto local.
 ///
 /// Caminhos relativos nas funções de arquivo partem da pasta do .lep, não
 /// desta. Para um arquivo passado na linha de comando, junte as duas.

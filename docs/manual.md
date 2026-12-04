@@ -1027,7 +1027,7 @@ Movem ou copiam a origem para o destino. Se o destino for uma pasta, o arquivo �
 
 ### `junte_caminho(parte, …)` · `nome_do_arquivo` · `pasta_de` · `extensao` · `pasta_atual()`
 
-`junte_caminho`, `nome_do_arquivo`, `pasta_de` e `extensao` montam ou consultam o texto de um caminho, sem acessar seu conteúdo. `pasta_atual()` é a pasta do terminal; os caminhos relativos das outras funções partem da pasta do `.lep`:
+`junte_caminho`, `nome_do_arquivo`, `pasta_de` e `extensao` montam ou consultam o texto de um caminho, sem acessar seu conteúdo. Na linha de comando, `pasta_atual()` retorna a pasta do terminal, e as funções de arquivo resolvem caminhos relativos a partir da pasta do `.lep`. No REPL de um projeto local da Aula, `pasta_atual()` retorna a pasta do projeto.
 
 ```expressa
 entrada = junte_caminho(pasta_atual(), argumentos[0])

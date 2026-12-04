@@ -567,6 +567,15 @@ pub(crate) fn close_project_tabs(ui: &UiRc) {
 
 /// Show the project tree. Reopens the last file of this project, if it is still there.
 pub(crate) fn finish_open(ui: &UiRc) {
+    let (repl, diretorio) = {
+        let u = ui.borrow();
+        let diretorio = match &u.files {
+            Files::Local(pasta) => Some(pasta.clone()),
+            _ => None,
+        };
+        (Rc::clone(&u.repl), diretorio)
+    };
+    repl.definir_diretorio(diretorio);
     projetos_menu::rebuild(ui);
     projetos_menu::refresh(ui);
     refresh_title(ui);

@@ -34,6 +34,8 @@ A execução não lê nem grava fora da pasta do projeto (`..`, caminhos absolut
 
 ## REPL
 
+Em um projeto local, o REPL usa a pasta do projeto para `pasta_atual()`, caminhos relativos e importações. Ao mudar de pasta de projeto, o REPL começa uma nova sessão e conserva a saída anterior.
+
 **Ver → REPL** abre o painel para experimentar expressões. As variáveis ficam disponíveis para os próximos comandos. A saída aparece enquanto o código executa; mensagens de erro aparecem em vermelho. **Parar** interrompe a avaliação atual, inclusive durante impressão contínua, e permite continuar usando a sessão. **Reiniciar** cancela a sessão anterior, abandona seus comandos na fila e esquece as variáveis. Fechar a IDE encerra também o REPL.
 
 O painel conserva até 5000 linhas e 262144 caracteres, removendo o texto mais antigo. **Limpar** apaga apenas o texto exibido. A fila aceita até 16 avaliações, cada uma com até 64 KiB de código; se estiver cheia, o comando fica na entrada para tentar novamente. Resultados muito longos são abreviados com um aviso. `saia()` encerra a sessão do painel; **Reiniciar** permite começar outra. Se a sessão falhar ou perder a conexão com seu interpretador, o painel informa o problema e oferece o mesmo reinício.

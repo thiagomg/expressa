@@ -459,14 +459,17 @@ impl Vm<'_, '_> {
         Ok(texto_de(Path::new(&t).extension()))
     }
 
-    /// Folder `expressa` was started from (relative paths use the `.lep`'s).
+    /// Working directory of the session or, by default, of the process.
     pub(crate) fn bi_pasta_atual(
         &mut self,
         args: &[Value],
         span: Span,
     ) -> Result<Value, EvalError> {
         self.expect_arity(args, 0, span)?;
-        let p = std::env::current_dir().map_err(|e| self.io_err(e, span))?;
+        let p = match &self.diretorio_sessao {
+            Some(p) => p.clone(),
+            None => std::env::current_dir().map_err(|e| self.io_err(e, span))?,
+        };
         Ok(Value::Texto(p.to_string_lossy().into_owned()))
     }
 }
