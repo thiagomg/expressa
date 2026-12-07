@@ -18,3 +18,5 @@ aula-data/
 # Trava e temporário do salvamento atômico.
 .expressa-save.lock
 .expressa-save-*
+
+.DS_Store

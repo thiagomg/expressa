@@ -200,24 +200,39 @@ fn copiar_caminho(ui: &UiRc, doc: &Rc<Doc>) {
 
 #[cfg(test)]
 mod tests {
-    /// `add_shortcut` drops a string GTK cannot parse without a word: a
-    /// typo here would leave the shortcut dead.
     #[test]
     fn atalhos_das_abas_sao_validos() {
-        crate::gtk_test::run(|| {
-            let mut teclas = vec![
-                "<Primary>Tab".to_string(),
-                "<Primary>Page_Down".into(),
-                "<Primary><Shift>Tab".into(),
-                "<Primary><Shift>ISO_Left_Tab".into(),
-                "<Primary>Page_Up".into(),
-                "<Primary><Shift>t".into(),
-                "<Primary>question".into(),
-            ];
-            teclas.extend((1..=9).map(|n| format!("<Alt>{n}")));
-            for t in teclas {
-                assert!(gtk::ShortcutTrigger::parse_string(&t).is_some(), "{t}");
+        use crate::atalhos::{ABA_ANTERIOR, ABA_NUMERO_MOD, PROXIMA_ABA, acelerador};
+        use gtk::gdk::ModifierType;
+        use std::ffi::CString;
+
+        let mut teclas = vec![
+            "<Control>Tab".to_string(),
+            PROXIMA_ABA.into(),
+            "<Control><Shift>Tab".into(),
+            "<Control><Shift>ISO_Left_Tab".into(),
+            ABA_ANTERIOR.into(),
+            "<Primary><Shift>t".into(),
+            "<Primary>question".into(),
+        ];
+        teclas.extend((1..=9).map(|n| format!("{ABA_NUMERO_MOD}{n}")));
+        for t in teclas {
+            let accel = CString::new(acelerador(&t).as_bytes()).unwrap();
+            let (mut key, mut mods) = (0, 0);
+            // SAFETY: Keyval accelerator parsing does not need GTK initialization
+            // or a display. The C string and both output pointers are valid.
+            let aceita =
+                unsafe { gtk::ffi::gtk_accelerator_parse(accel.as_ptr(), &mut key, &mut mods) };
+            assert_ne!(aceita, 0, "{t}");
+            if t.starts_with("<Primary>") {
+                let primarios = ModifierType::META_MASK | ModifierType::CONTROL_MASK;
+                let esperado = if cfg!(target_os = "macos") {
+                    ModifierType::META_MASK
+                } else {
+                    ModifierType::CONTROL_MASK
+                };
+                assert_eq!(mods & primarios.bits(), esperado.bits(), "{t}");
             }
-        });
+        }
     }
 }

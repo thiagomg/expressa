@@ -298,7 +298,7 @@ impl Doc {
         let label = Label::new(None);
         let close_button = Button::from_icon_name("window-close-symbolic");
         close_button.set_has_frame(false);
-        close_button.set_tooltip_text(Some("Fechar (Ctrl+W)"));
+        close_button.set_tooltip_text(Some(&crate::atalhos::rotulo("Fechar (Ctrl+W)")));
         let tab = GtkBox::new(Orientation::Horizontal, 4);
         tab.append(&label);
         tab.append(&close_button);

@@ -3,6 +3,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 use gtk::gdk;
+
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{
@@ -11,6 +12,12 @@ use gtk::{
 };
 
 use crate::{LIVROS, Navegacao, format};
+
+const MOD_BUSCA: gdk::ModifierType = if cfg!(target_os = "macos") {
+    gdk::ModifierType::META_MASK
+} else {
+    gdk::ModifierType::CONTROL_MASK
+};
 
 const LIMITE: usize = 80;
 
@@ -113,7 +120,10 @@ pub fn instalar(
 ) {
     let botao = ToggleButton::builder()
         .icon_name("system-search-symbolic")
-        .tooltip_text("Buscar (Ctrl+F)")
+        .tooltip_text(format!(
+            "Buscar ({})",
+            gtk::accelerator_get_label(gdk::Key::f, MOD_BUSCA)
+        ))
         .build();
     abas.set_action_widget(&botao, PackType::End);
 
@@ -259,7 +269,7 @@ pub fn instalar(
                 return glib::Propagation::Stop;
             }
             if tecla == gdk::Key::f
-                && modificadores == gdk::ModifierType::CONTROL_MASK
+                && modificadores == MOD_BUSCA
                 && let (Some(barra), Some(campo)) = (barra.upgrade(), campo.upgrade())
             {
                 barra.set_search_mode(true);
