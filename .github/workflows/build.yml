@@ -64,6 +64,39 @@ jobs:
           retention-days: 30
           archive: false
 
+  arch:
+    name: Arch Linux (x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build Arch Linux package
+        run: |
+          docker run --rm \
+            --env CARGO_PROFILE --env CARGO_TERM_COLOR \
+            --env "BUILD_UID=$(id -u)" \
+            --volume "$GITHUB_WORKSPACE:/src" --workdir /src \
+            archlinux:base-devel bash -euo pipefail -c '
+              pacman-key --init
+              pacman-key --populate archlinux
+              pacman -Syu --noconfirm
+              useradd --create-home --uid "$BUILD_UID" --gid users builder
+              printf "%s\n" "builder ALL=(root) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/expressa-builder
+              chmod 0440 /etc/sudoers.d/expressa-builder
+              runuser -u builder -- ./empacotar-arch.sh --syncdeps --noconfirm
+            '
+
+      - name: Upload Arch Linux package
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/expressa-[0-9]*-x86_64.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 30
+          archive: false
+
   windows:
     name: Windows (x64)
     runs-on: windows-2022

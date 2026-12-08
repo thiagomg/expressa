@@ -61,11 +61,25 @@ Para gerar pacotes `.deb` para Ubuntu 24.04 e 26.04 via Docker, execute
 das imagens oficiais, por exemplo, `./empacotar-deb.sh 26.10`. Os arquivos
 saem em `dist/`.
 
+No Arch Linux x86_64, instale as ferramentas de compilação e gere o pacote
+nativo a partir da árvore local:
+
+```sh
+sudo pacman -S --needed base-devel
+./empacotar-arch.sh --syncdeps
+```
+
+O `makepkg` deve rodar como usuário comum. Com `--syncdeps`, ele usa o
+`pacman` para instalar as dependências que faltarem. Se `cargo` e `rustc`
+já estiverem no `PATH`, o script usa essa instalação do Rust. O pacote completo
+sai em `dist/expressa-<versão>-1-x86_64.pkg.tar.zst` e pode ser instalado
+com `sudo pacman -U <arquivo-do-pacote>`. Para usar o perfil da pipeline,
+execute `CARGO_PROFILE=release-lto ./empacotar-arch.sh --syncdeps`.
+
 ### Builds no GitHub
 
 O workflow [Build packages](.github/workflows/build.yml) compila e empacota a cada
-push na `main`, incluindo merges de pull requests, com o perfil `release-lto`.
-Ele não roda para outras branches, pull requests ainda não integrados ou tags.
+push, incluindo merges de pull requests, com o perfil `release-lto`.
 
 No GitHub, abra **Actions → Build packages → execução → Artifacts** para baixar:
 
@@ -73,9 +87,10 @@ No GitHub, abra **Actions → Build packages → execução → Artifacts** para
 | --- | --- |
 | `expressa_*-1~ubuntu24.04_amd64.deb` | Pacote para Ubuntu 24.04 |
 | `expressa_*-1~ubuntu26.04_amd64.deb` | Pacote para Ubuntu 26.04 |
+| `expressa-*-x86_64.pkg.tar.zst` | Pacote para Arch Linux x86_64 |
 | `ExpressaAula-*-Setup.exe` | Instalador Windows com executáveis, GTK e runtime do Visual C++ |
 
-Os três pacotes incluem o interpretador, visualizador de gráficos, IDE Aula,
+Os pacotes incluem o interpretador, visualizador de gráficos, IDE Aula,
 servidor e tutoriais. O editor não inicia o `expressa-aula-server`. Na sala,
 o professor abre o atalho **Servidor da sala**, com `--bind 0.0.0.0:50051` e
 um `--root` absoluto (por exemplo `$HOME/expressa-aula-data` ou
@@ -85,6 +100,7 @@ Libere a porta 50051 no firewall do computador do professor. Os artefatos
 ficam disponíveis por **30 dias**. No Windows,
 execute `ExpressaAula-*-Setup.exe`; no Ubuntu,
 instale o `.deb` correspondente com `sudo apt install ./expressa_*.deb`.
+No Arch Linux, use `sudo pacman -U ./expressa-*-x86_64.pkg.tar.zst`.
 
 Os arquivos são produzidos em `dist/` nos runners e enviados diretamente, sem
 um ZIP adicional, como artefatos da execução. Esse workflow não publica uma GitHub Release. O workflow separado
