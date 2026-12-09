@@ -86,6 +86,20 @@ impl LineInput for ConsoleInput {
     }
 }
 
+struct FileModule {
+    env: Rc<RefCell<Env>>,
+    #[cfg(feature = "terminal")]
+    path: PathBuf,
+}
+
+#[cfg(feature = "terminal")]
+#[derive(Default)]
+struct ReplImports {
+    env: Weak<RefCell<Env>>,
+    flat: std::collections::BTreeMap<PathBuf, String>,
+    aliases: HashMap<String, PathBuf>,
+}
+
 pub(crate) struct Vm<'a, 'c> {
     host_lifetime: std::marker::PhantomData<&'c ()>,
     pub(crate) out: &'a mut dyn Write,
@@ -104,7 +118,9 @@ pub(crate) struct Vm<'a, 'c> {
     pub(crate) stack: Vec<CallFrame>,
     builtins: Rc<RefCell<Env>>,
     loading: HashSet<PathBuf>,
-    modules: HashMap<PathBuf, Rc<RefCell<Env>>>,
+    modules: HashMap<PathBuf, FileModule>,
+    #[cfg(feature = "terminal")]
+    repl_imports: ReplImports,
     module_names: HashMap<PathBuf, String>,
     pub(crate) native_modules: HashMap<String, Rc<RefCell<Env>>>,
     /// If set, file I/O and `importe` must stay under this directory.
@@ -697,6 +713,8 @@ impl<'a, 'c> Vm<'a, 'c> {
             builtins,
             loading: HashSet::new(),
             modules: HashMap::new(),
+            #[cfg(feature = "terminal")]
+            repl_imports: ReplImports::default(),
             module_names: HashMap::new(),
             native_modules,
             workspace_root,
@@ -871,7 +889,8 @@ impl<'a, 'c> Vm<'a, 'c> {
     }
 
     #[cfg(feature = "terminal")]
-    pub(crate) fn enter_repl(&mut self) {
+    pub(crate) fn enter_repl(&mut self, env: &Rc<RefCell<Env>>) {
+        self.repl_imports.env = Rc::downgrade(env);
         self.stack.push(CallFrame {
             name: "<repl>".into(),
             file: "<repl>".into(),
@@ -913,27 +932,140 @@ impl<'a, 'c> Vm<'a, 'c> {
             ));
         }
 
-        let module_env = if let Some(existing) = self.modules.get(&key) {
-            Rc::clone(existing)
-        } else {
-            let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-            // The frame stores the importer's file and the `importe` span.
-            // Display then shows this module's caller at that line, and a
-            // top-level error here uses the module path.
-            self.stack.push(CallFrame {
-                name: format!("<modulo {stem}>"),
-                file: self.file.clone(),
-                span: import.span,
-            });
-            let loaded = self.carregar_modulo(&path, &key, import.span);
-            self.stack.pop();
-            loaded?
-        };
-
+        let module_env = self.file_module(&path, &key, import.span)?;
         self.bind_imported(import, env, module_env)?;
+        #[cfg(feature = "terminal")]
+        if self.repl_imports.env.as_ptr() == Rc::as_ptr(env) {
+            if let Some(alias) = &import.alias {
+                self.repl_imports.aliases.insert(alias.clone(), key.clone());
+            } else {
+                self.repl_imports
+                    .flat
+                    .insert(key.clone(), import.path.clone());
+            }
+        }
         self.module_names
             .entry(key)
             .or_insert_with(|| import.path.clone());
+        Ok(())
+    }
+
+    fn file_module(
+        &mut self,
+        path: &Path,
+        key: &Path,
+        span: Span,
+    ) -> Result<Rc<RefCell<Env>>, EvalError> {
+        if let Some(module) = self.modules.get(key) {
+            return Ok(Rc::clone(&module.env));
+        }
+
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        // The frame identifies the caller at the import or reload command.
+        self.stack.push(CallFrame {
+            name: format!("<modulo {stem}>"),
+            file: self.file.clone(),
+            span,
+        });
+        let loaded = self.carregar_modulo(path, key, span);
+        self.stack.pop();
+        loaded
+    }
+
+    #[cfg(feature = "terminal")]
+    pub(crate) fn reimportar(
+        &mut self,
+        env: &Rc<RefCell<Env>>,
+        span: Span,
+    ) -> Result<(), EvalError> {
+        if self.module_names.is_empty() {
+            return Err(self.err("nenhum arquivo importado nesta sessão", span));
+        }
+        let previous = std::mem::take(&mut self.modules);
+        let names = std::mem::take(&mut self.module_names);
+        let result = self.reimportar_arquivos(env, &previous, &names, span);
+        if result.is_err() {
+            self.modules = previous;
+            self.module_names = names;
+        }
+        result
+    }
+
+    #[cfg(feature = "terminal")]
+    fn reimportar_arquivos(
+        &mut self,
+        env: &Rc<RefCell<Env>>,
+        previous: &HashMap<PathBuf, FileModule>,
+        names: &HashMap<PathBuf, String>,
+        span: Span,
+    ) -> Result<(), EvalError> {
+        let mut paths: Vec<_> = names.keys().collect();
+        paths.sort_unstable();
+        let mut keys = HashMap::new();
+        for old_key in paths {
+            let path = self.confine(previous[old_key].path.clone(), span)?;
+            let key = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            self.file_module(&path, &key, span)?;
+            keys.insert(old_key, key);
+        }
+
+        // Check all new exports before changing any session binding.
+        let mut old_exports = HashSet::new();
+        for key in self.repl_imports.flat.keys() {
+            old_exports.extend(
+                previous[key]
+                    .env
+                    .borrow()
+                    .vars
+                    .iter()
+                    .map(|(name, _)| name.clone()),
+            );
+        }
+        let mut exports = HashMap::new();
+        for (old_key, spec) in &self.repl_imports.flat {
+            for (name, value) in self.modules[&keys[old_key]].env.borrow().bindings_sorted() {
+                if exports.contains_key(&name)
+                    || (!old_exports.contains(&name) && Env::definido_no_programa(env, &name))
+                {
+                    return Err(self.err(
+                        format!(r#"já existe `{name}` neste escopo ao reimportar "{spec}""#),
+                        span,
+                    ));
+                }
+                if !old_exports.contains(&name) {
+                    Env::check_assign(env, &name)
+                        .map_err(|err| self.assignment_error(err, span))?;
+                }
+                exports.insert(name, (value, spec.clone()));
+            }
+        }
+
+        let mut frame = env.borrow_mut();
+        for name in old_exports {
+            frame.remover_importado(&name);
+        }
+        for (name, (value, spec)) in exports {
+            frame.marcar_importado(&name, &spec);
+            frame.define(name, value);
+        }
+        self.repl_imports.aliases.retain(|alias, key| {
+            let Some(Value::Modulo(module)) = frame.vars.get_mut(alias) else {
+                return false;
+            };
+            if !Rc::ptr_eq(module, &previous[key].env) {
+                return false;
+            }
+            *module = Rc::clone(&self.modules[&keys[&*key]].env);
+            *key = keys[&*key].clone();
+            true
+        });
+        self.repl_imports.flat = std::mem::take(&mut self.repl_imports.flat)
+            .into_iter()
+            .map(|(key, spec)| (keys[&key].clone(), spec))
+            .collect();
+        for (old_key, key) in keys {
+            self.module_names.insert(key, names[old_key].clone());
+        }
         Ok(())
     }
 
@@ -1010,8 +1142,14 @@ impl<'a, 'c> Vm<'a, 'c> {
         self.import_extension = saved_extension;
         self.loading.remove(key);
         result?;
-        self.modules
-            .insert(key.to_path_buf(), Rc::clone(&module_env));
+        self.modules.insert(
+            key.to_path_buf(),
+            FileModule {
+                env: Rc::clone(&module_env),
+                #[cfg(feature = "terminal")]
+                path: path.to_path_buf(),
+            },
+        );
         Ok(module_env)
     }
 
@@ -1020,7 +1158,7 @@ impl<'a, 'c> Vm<'a, 'c> {
     pub(crate) fn imported_modules(&self) -> Vec<(String, Rc<RefCell<Env>>)> {
         let mut modules = Vec::new();
         for (path, name) in &self.module_names {
-            let Some(env) = self.modules.get(path) else {
+            let Some(module) = self.modules.get(path) else {
                 continue;
             };
             let ambiguous = self.native_modules.contains_key(name)
@@ -1031,7 +1169,7 @@ impl<'a, 'c> Vm<'a, 'c> {
             } else {
                 name.clone()
             };
-            modules.push((name, Rc::clone(env)));
+            modules.push((name, Rc::clone(&module.env)));
         }
         modules.sort_by(|a, b| a.0.cmp(&b.0));
         modules

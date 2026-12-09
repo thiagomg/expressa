@@ -227,6 +227,12 @@ impl Env {
         self.importados.insert(name.to_string(), module.to_string());
     }
 
+    #[cfg(feature = "terminal")]
+    pub(crate) fn remover_importado(&mut self, name: &str) {
+        self.importados.remove(name);
+        self.vars.remove(name);
+    }
+
     /// Validate without publishing a binding (used to preflight imports).
     pub fn check_assign(env: &Rc<RefCell<Self>>, name: &str) -> Result<(), AssignError> {
         Self::assignment_frame(env, name).map(|_| ())
