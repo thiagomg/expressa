@@ -7,6 +7,9 @@ pkgdesc='Linguagem de programação em português brasileiro e editor Expressa A
 arch=('x86_64')
 url='https://github.com/thiagomg/expressa'
 license=('MIT')
+# GCC LTO objects in the bundled SDL2 archive cannot be linked by Rust's LLD.
+# Cargo's release-lto profile still applies ThinLTO to Rust code.
+options=('!lto')
 depends=('glibc' 'gcc-libs' 'gtk4' 'gtksourceview5' 'libx11'
          'desktop-file-utils' 'shared-mime-info' 'gtk-update-icon-cache')
 makedepends=('cmake' 'protobuf' 'libxcursor' 'libxext' 'libxi'
