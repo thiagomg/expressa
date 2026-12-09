@@ -61,7 +61,7 @@ impl<'a> ReplSession<'a> {
             &[],
         );
         let env = Env::child(&vm.builtins_env(), FrameKind::Module);
-        vm.enter_repl();
+        vm.enter_repl(&env);
         Self {
             vm,
             env,
@@ -81,13 +81,22 @@ impl<'a> ReplSession<'a> {
 
     pub fn eval(&mut self, source: &str) -> Result<Value, RuntimeError> {
         self.vm.set_source("<repl>", source);
-        let program = parse(source).map_err(|e| RuntimeError {
-            message: format!("sintaxe: {}", e.message),
-            file: "<repl>".into(),
-            span: e.span,
-            stack: vec![],
-        })?;
-        let result = self.vm.execute_program_value(program, &self.env);
+        let result = if source.trim() == ".reimporte" {
+            self.vm
+                .reimportar(
+                    &self.env,
+                    crate::lexer::Span::new(1, 1, 0, source.trim().len()),
+                )
+                .map(|()| Value::Nada)
+        } else {
+            let program = parse(source).map_err(|e| RuntimeError {
+                message: format!("sintaxe: {}", e.message),
+                file: "<repl>".into(),
+                span: e.span,
+                stack: vec![],
+            })?;
+            self.vm.execute_program_value(program, &self.env)
+        };
         // The result is held here, so escaped objects remain external roots.
         super::value::collect_cycles();
         match result {
@@ -387,6 +396,104 @@ mod tests {
         let vals =
             eval_snippets(&["dobra = funcao(n)\ninicio\n    n * 2\nfim\n", "dobra(21)"]).unwrap();
         assert_eq!(vals.last().unwrap(), "42");
+    }
+
+    #[test]
+    fn reimporte_updates_dependencies_and_session_bindings() {
+        let dir = std::env::temp_dir().join(format!("expressa-reimporte-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        for backend in [
+            super::super::ExecutionBackend::Bytecode,
+            super::super::ExecutionBackend::Ast,
+        ] {
+            if !backend.is_available() {
+                continue;
+            }
+            let app = dir.join("app.lep");
+            let dep = dir.join("z_dep.lep");
+            std::fs::write(&app, "dep = importe \"./z_dep.lep\"\ncalcule = funcao(n) { n + dep::valor }\nantigo = 1\n").unwrap();
+            std::fs::write(&dep, "valor = 2\n").unwrap();
+
+            let mut input = io::Cursor::new("");
+            let mut out = Vec::new();
+            let mut err = Vec::new();
+            let mut session = ReplSession::new(&mut input, &mut out, &mut err);
+            session.vm.diretorio_sessao = Some(dir.clone());
+            session.vm.backend = backend;
+
+            assert!(
+                session
+                    .eval(".reimporte")
+                    .unwrap_err()
+                    .message
+                    .contains("nenhum arquivo")
+            );
+            session.eval(r#"importe "./app.lep""#).unwrap();
+            session.eval(r#"m = importe "./app.lep""#).unwrap();
+            session.eval("x = 10\nf = calcule").unwrap();
+
+            std::fs::write(
+                &app,
+                "dep = importe \"./z_dep.lep\"\ncalcule = funcao(n) { n * dep::valor }\nnovo = 3\n",
+            )
+            .unwrap();
+            std::fs::write(&dep, "valor = 4\n").unwrap();
+            session.eval(".reimporte").unwrap();
+            let value = session
+                .eval("[calcule(x), m::calcule(x), novo, f(x)]")
+                .unwrap();
+            assert_eq!(
+                value.repl_format(session.vm.numero_locale),
+                "[40, 40, 3, 12]"
+            );
+            assert!(session.eval("antigo").is_err());
+
+            std::fs::write(&dep, "valor = 5\n").unwrap();
+            std::fs::write(
+                &app,
+                "dep = importe \"./z_dep.lep\"\ncalcule = funcao(n) { n * dep::valor }\nx = 999\n",
+            )
+            .unwrap();
+            assert!(
+                session
+                    .eval(".reimporte")
+                    .unwrap_err()
+                    .message
+                    .contains("`x`")
+            );
+            let value = session
+                .eval("[calcule(x), m::calcule(x), novo, x]")
+                .unwrap();
+            assert_eq!(
+                value.repl_format(session.vm.numero_locale),
+                "[40, 40, 3, 10]"
+            );
+
+            std::fs::write(
+                &app,
+                "dep = importe \"./z_dep.lep\"\ncalcule = funcao(n) { n * dep::valor }\n",
+            )
+            .unwrap();
+            std::fs::write(&dep, "valor = )\n").unwrap();
+            assert!(
+                session
+                    .eval(".reimporte")
+                    .unwrap_err()
+                    .message
+                    .contains("sintaxe")
+            );
+            let value = session.eval("[calcule(x), m::calcule(x)]").unwrap();
+            assert_eq!(value.repl_format(session.vm.numero_locale), "[40, 40]");
+
+            session.eval("m = 7").unwrap();
+            std::fs::write(&dep, "valor = 6\n").unwrap();
+            session.eval(".reimporte").unwrap();
+            let value = session.eval("[calcule(x), m]").unwrap();
+            assert_eq!(value.repl_format(session.vm.numero_locale), "[60, 7]");
+        }
+
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

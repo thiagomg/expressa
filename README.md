@@ -39,6 +39,8 @@ lep-exec prog.lepc [args…]    runner dedicado de programas compilados
 ```
 
 No REPL: `2 + 3`, `escreva("oi")`, `ajuda("escreva")`. `sair` ou Ctrl+D encerra.
+Depois de editar os arquivos importados, execute `.reimporte` para recarregá-los na
+mesma sessão e testar as funções atualizadas com as variáveis que você já criou.
 
 Um diretório com `principal.lep` pode ser executado diretamente: `expressa exemplos/tetris-cx`. No programa, `define_opcao(:fechar_janelas, verdadeiro)` fecha suas janelas ao terminar.
 
