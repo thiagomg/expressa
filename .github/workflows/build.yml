@@ -97,6 +97,60 @@ jobs:
           retention-days: 30
           archive: false
 
+  macos:
+    name: macOS 15 (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install MacPorts and build dependencies
+        run: |
+          package=MacPorts-2.12.7-15-Sequoia.pkg
+          curl --fail --location --silent --show-error --retry 3 \
+            "https://github.com/macports/macports-base/releases/download/v2.12.7/$package" \
+            --output "$RUNNER_TEMP/$package"
+          printf '%s  %s\n' 87b2e87ed7adc4aca947b42eb7ff991614cc0edfccb486237f2bbc75f28aae63 \
+            "$RUNNER_TEMP/$package" | shasum -a 256 -c -
+          sudo installer -pkg "$RUNNER_TEMP/$package" -target /
+          sudo /opt/local/bin/port -N sync
+          sudo /opt/local/bin/port -N install cairo +quartz -x11 pango +quartz -x11 \
+            gtk4 +quartz -x11 gtksourceview5 +quartz -x11 pkgconfig protobuf3-cpp dylibbundler
+
+      - name: Build and smoke test Expressa Aula
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+          BUILD_ARCH: ${{ matrix.arch }}
+        run: |
+          [[ "$(uname -m)" == "$BUILD_ARCH" ]]
+          ./build-macos.sh --aula
+          app='target/macos-build/Expressa Aula.app'
+          bin="$app/Contents/MacOS"
+          printf 'escreva(42)\n' > "$RUNNER_TEMP/smoke.lep"
+          "$bin/expressa" compilar "$RUNNER_TEMP/smoke.lep" -o "$RUNNER_TEMP/smoke.lepc"
+          [[ "$("$bin/lep-exec" "$RUNNER_TEMP/smoke.lepc")" == 42 ]]
+          mkdir -p dist
+          ditto -c -k --keepParent "$app" "dist/ExpressaAula-macos-15-$BUILD_ARCH.zip"
+
+      - name: Upload macOS app bundle
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/ExpressaAula-macos-15-${{ matrix.arch }}.zip
+          if-no-files-found: error
+          retention-days: 30
+          archive: false
+
   windows:
     name: Windows (x64)
     runs-on: windows-2022

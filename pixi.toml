@@ -1,0 +1,25 @@
+[workspace]
+name = "expressa"
+channels = ["conda-forge"]
+platforms = [
+  { name = "osx-64-macos-12-0", subdir = "osx-64", macos = "12.0" },
+  { name = "osx-arm64-macos-12-0", subdir = "osx-arm64", macos = "12.0" },
+]
+
+[dependencies]
+cmake = ">=3.31,<5"
+gtk4 = ">=4.10,<5"
+gtksourceview = ">=5.4,<6"
+adwaita-icon-theme = "*"
+gdk-pixbuf = "*"
+glib-tools = "*"
+pkg-config = "*"
+libprotobuf = "*"
+# Native dependency metadata required by GIO, Fontconfig, and GtkSourceView.
+zlib = "*"
+expat = "*"
+libxml2-devel = "*"
+libintl-devel = "*"
+
+[tasks]
+package-macos = "bash packaging/macos/build-aula.sh --pixi"

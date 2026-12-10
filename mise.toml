@@ -1,0 +1,2 @@
+[tools]
+pixi = { version = "latest", os = ["macos"] }

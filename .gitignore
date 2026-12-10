@@ -1,4 +1,5 @@
 /target
+/.pixi/
 .idea/
 exemplos/**/saida/
 exemplos/tela_grafica/*.png

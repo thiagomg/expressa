@@ -20,6 +20,8 @@ if (( ${#loaders[@]} )); then
   "$macos/gdk-pixbuf-query-loaders" "${loaders[@]}" > "$cache_file"
   export GDK_PIXBUF_MODULE_FILE="$cache_dir/$cache_key.cache"
   mv -f "$cache_file" "$GDK_PIXBUF_MODULE_FILE"
+elif [[ -f "$resources/loaders.cache" ]]; then
+  export GDK_PIXBUF_MODULE_FILE="$resources/loaders.cache"
 fi
 
 exec "$macos/expressa-aula" "$@"

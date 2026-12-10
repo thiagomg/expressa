@@ -52,8 +52,23 @@ binários do Texted em `target/macos-build/texted/bin/`.
 
 ### Expressa Aula no macOS 12 ou posterior
 
-Instale o [MacPorts](https://www.macports.org/install.php) para a sua versão do
-macOS e execute:
+Para compilar localmente, instale o mise, o Rust via rustup e as Command Line
+Tools da Apple. Na raiz do repositório, execute:
+
+```sh
+mise install pixi
+mise exec -- pixi run --locked package-macos
+```
+
+O Pixi instala as dependências nativas em `.pixi/`. Abra
+`target/macos-build/Expressa Aula.app` no Finder ou com
+`open "target/macos-build/Expressa Aula.app"`. Esse aplicativo usa as bibliotecas
+do ambiente Pixi no caminho em que foram instaladas. Mantenha a pasta `.pixi/`
+nesse local.
+
+Para gerar um aplicativo independente do ambiente de compilação, instale o
+[MacPorts](https://www.macports.org/install.php) para a sua versão do macOS e
+execute:
 
 ```sh
 sudo /opt/local/bin/port install cairo +quartz -x11 pango +quartz -x11 \
@@ -65,6 +80,9 @@ Copie `target/macos-build/Expressa Aula.app` para Aplicativos. O pacote inclui
 as bibliotecas GTK, os exemplos, os tutoriais e os executáveis auxiliares.
 Compile em um Mac Intel para gerar o pacote x86_64, ou em um Mac Apple Silicon
 para gerar o pacote arm64. O script aplica uma assinatura local ad hoc.
+
+A pipeline do GitHub Actions disponibiliza o aplicativo em arquivos ZIP para
+Apple Silicon (arm64) e Intel (x86_64). Esses pacotes requerem macOS 15 ou posterior.
 
 No Windows (MSVC x64), `cargo build --release --all` compila também a Aula.
 Com os pacotes nativos extraídos em `deps/gtk/` e `deps/protoc/`
