@@ -85,6 +85,7 @@ if "$bundle_libraries"; then
 fi
 
 ditto aula/ui/res "$resources/res"
+install -m 0644 res/expressa-2.icns "$resources/expressa-2.icns"
 ditto exemplos "$resources/exemplos"
 ditto docs/tutoriais "$resources/docs/tutoriais"
 for doc in manual folha-de-consulta especificacao-linguagem clone tela_grafica; do
@@ -133,6 +134,7 @@ cat > "$app/Contents/Info.plist" <<EOF
   <key>CFBundleDisplayName</key><string>Expressa Aula</string>
   <key>CFBundleIdentifier</key><string>dev.expressa.aula</string>
   <key>CFBundleExecutable</key><string>launch-aula</string>
+  <key>CFBundleIconFile</key><string>expressa-2.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
