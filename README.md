@@ -46,6 +46,26 @@ Um diretório com `principal.lep` pode ser executado diretamente: `expressa exem
 
 Compilar: `cargo build --release` (Rust, edition 2024; CMake e compilador C/C++ para o SDL2 incluído no build gráfico). Binários em `target/release/`, incluindo o runner `lep-exec`, compilado por padrão e incluído nos pacotes `.deb` e no instalador `.exe`. A pipeline empacota com `--profile release-lto` (`target/release-lto/`).
 
+No macOS, `./build-macos.sh` compila a Expressa e o Texted com Rust e as
+Command Line Tools da Apple. O script baixa e verifica o CMake, e instala os
+binários do Texted em `target/macos-build/texted/bin/`.
+
+### Expressa Aula no macOS 12 ou posterior
+
+Instale o [MacPorts](https://www.macports.org/install.php) para a sua versão do
+macOS e execute:
+
+```sh
+sudo /opt/local/bin/port install cairo +quartz -x11 pango +quartz -x11 \
+  gtk4 +quartz -x11 gtksourceview5 +quartz -x11 pkgconfig protobuf3-cpp dylibbundler
+./build-macos.sh --aula
+```
+
+Copie `target/macos-build/Expressa Aula.app` para Aplicativos. O pacote inclui
+as bibliotecas GTK, os exemplos, os tutoriais e os executáveis auxiliares.
+Compile em um Mac Intel para gerar o pacote x86_64, ou em um Mac Apple Silicon
+para gerar o pacote arm64. O script aplica uma assinatura local ad hoc.
+
 No Windows (MSVC x64), `cargo build --release --all` compila também a Aula.
 Com os pacotes nativos extraídos em `deps/gtk/` e `deps/protoc/`
 (versões em `deps/versoes.txt`), o Cargo encontra o pkgconf e o protoc

@@ -321,7 +321,7 @@ pub(crate) fn attach_editor_input(ui: &UiRc, doc: &Rc<Doc>, vh: &Rc<ViewHelp>) {
         click.connect_released(move |g, _, x, y| {
             let Some(doc) = weak.upgrade() else { return };
             if g.current_event_state()
-                .contains(gtk::gdk::ModifierType::CONTROL_MASK)
+                .contains(crate::atalhos::PRIMARY_MASK)
             {
                 let (tx, ty) = doc.view.window_to_buffer_coords(
                     gtk::TextWindowType::Widget,
@@ -339,6 +339,23 @@ pub(crate) fn attach_editor_input(ui: &UiRc, doc: &Rc<Doc>, vh: &Rc<ViewHelp>) {
     // (Tab inserts a tab, Ctrl+/ selects all). Only these keys match.
     let keys = gtk::ShortcutController::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+    if crate::atalhos::MACOS {
+        for (accel, redo) in [("<Primary>z", false), ("<Primary><Shift>z", true)] {
+            let view = doc.view.downgrade();
+            add_shortcut_if(&keys, accel, move || {
+                let Some(view) = view.upgrade().filter(|view| view.is_editable()) else {
+                    return false;
+                };
+                let buffer = view.buffer();
+                if redo {
+                    buffer.redo();
+                } else {
+                    buffer.undo();
+                }
+                true
+            });
+        }
+    }
     let b = doc.buffer.clone();
     {
         let b = b.clone();
@@ -352,16 +369,21 @@ pub(crate) fn attach_editor_input(ui: &UiRc, doc: &Rc<Doc>, vh: &Rc<ViewHelp>) {
         let b = b.clone();
         add_shortcut(&keys, accel, move || f(&b));
     };
-    on("<Control><Alt>backslash", indent::indent_region_or_line);
+    on(crate::atalhos::ARRUMAR_RECUO, indent::indent_region_or_line);
     on("<Primary>slash", editing::toggle_comment);
     on("<Primary>KP_Divide", editing::toggle_comment);
     on("<Primary>d", editing::duplicate_lines);
-    on("<Alt>Up", |b| editing::move_lines(b, true));
-    on("<Alt>Down", |b| editing::move_lines(b, false));
+    let modificador = crate::atalhos::MOVER_LINHA_MOD;
+    on(&format!("{modificador}Up"), |b| {
+        editing::move_lines(b, true)
+    });
+    on(&format!("{modificador}Down"), |b| {
+        editing::move_lines(b, false)
+    });
     {
         let weak = Rc::downgrade(doc);
         let vh = Rc::downgrade(vh);
-        add_shortcut(&keys, "<Control>space", move || {
+        add_shortcut(&keys, crate::atalhos::COMPLETAR, move || {
             if let (Some(doc), Some(vh)) = (weak.upgrade(), vh.upgrade()) {
                 vh.show_completion(&doc.view);
             }
@@ -904,54 +926,15 @@ pub(crate) fn confirm_unsaved(ui: &UiRc, docs: Vec<Rc<Doc>>, then: impl FnOnce()
             names.join("\n"),
         )
     };
-    let then = RefCell::new(Some(then));
-    #[allow(deprecated)]
-    let dlg = gtk::MessageDialog::builder()
-        .transient_for(&window)
-        .modal(true)
-        .message_type(gtk::MessageType::Warning)
-        .buttons(gtk::ButtonsType::None)
-        .text(&title)
-        .secondary_text(&detail)
-        .build();
-    #[allow(deprecated)]
-    {
-        dlg.add_button("Cancelar", gtk::ResponseType::Cancel);
-        dlg.add_button("Descartar", gtk::ResponseType::Reject);
-        dlg.add_button(
-            if names.len() == 1 {
-                "Salvar"
-            } else {
-                "Salvar todos"
-            },
-            gtk::ResponseType::Accept,
-        );
-        dlg.set_default_response(gtk::ResponseType::Accept);
-    }
-    let ui_c = Rc::clone(ui);
-    #[allow(deprecated)]
-    dlg.connect_response(move |d, resp| {
-        d.close();
-        let choice = match resp {
-            gtk::ResponseType::Reject => UnsavedChoice::Discard,
-            gtk::ResponseType::Accept => UnsavedChoice::Save,
-            _ => UnsavedChoice::Cancel,
-        };
+    let ui = Rc::clone(ui);
+    let save = if names.len() == 1 { "Salvar" } else { "Salvar todos" };
+    crate::confirmacao::escolher(&window, &title, &detail, save, true, move |choice| {
         match choice {
-            UnsavedChoice::Save => {
-                if let Some(f) = then.borrow_mut().take() {
-                    save_documents(&ui_c, docs.clone(), f);
-                }
-            }
-            UnsavedChoice::Discard => {
-                if let Some(f) = then.borrow_mut().take() {
-                    f();
-                }
-            }
+            UnsavedChoice::Save => save_documents(&ui, docs, then),
+            UnsavedChoice::Discard => then(),
             UnsavedChoice::Cancel => {}
         }
     });
-    dlg.present();
 }
 
 /// How the window names the open project: the folder, or `aluno / projeto`.
@@ -1032,7 +1015,10 @@ pub(crate) fn zoom(ui: &UiRc, step: i32) {
     u.prefs.save();
     let size = u.prefs.font_size;
     drop(u);
-    set_status(ui, &format!("letra {size}pt (Ctrl+0 volta ao normal)"));
+    set_status(
+        ui,
+        &crate::atalhos::rotulo(&format!("letra {size}pt (Ctrl+0 volta ao normal)")),
+    );
 }
 
 pub(crate) fn theme_scheme(ui: &UiRc) -> (bool, Option<sourceview5::StyleScheme>) {

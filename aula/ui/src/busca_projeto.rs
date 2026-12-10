@@ -502,10 +502,10 @@ fn trocar_no_projeto(ui: &UiRc, painel: &Rc<PainelBusca>) {
         .message(format!(
             "Trocar {quantos} ocorrência(s) em {n_arquivos} arquivo(s)?",
         ))
-        .detail(
+        .detail(crate::atalhos::rotulo(
             "Os arquivos fechados são gravados agora. Os abertos mudam no editor \
              e ficam para você salvar (Ctrl+Z desfaz).",
-        )
+        ))
         .buttons(["Cancelar", "Trocar"])
         .cancel_button(0)
         .default_button(1)

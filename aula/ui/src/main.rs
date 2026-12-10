@@ -12,6 +12,7 @@ mod background;
 mod busca_projeto;
 mod cartesiano;
 mod conflitos;
+mod confirmacao;
 mod console;
 mod debug_sources;
 #[cfg(test)]
@@ -90,6 +91,22 @@ fn main() {
     prefer_software_renderer_on_old_cpus();
     rpc::install_signal_handlers();
     let app = Application::builder().application_id(APP_ID).build();
+    if atalhos::MACOS {
+        // The native application menu and Dock forward Quit to app.quit.
+        let quit = gtk::gio::SimpleAction::new("quit", None);
+        let app_weak = app.downgrade();
+        quit.connect_activate(move |_, _| {
+            if let Some(app) = app_weak.upgrade()
+                && let Some(win) = app
+                    .windows()
+                    .into_iter()
+                    .find_map(|win| win.downcast::<ApplicationWindow>().ok())
+            {
+                win.close();
+            }
+        });
+        app.add_action(&quit);
+    }
     let prefs = Prefs::load();
     app.connect_activate(move |app| {
         build_ui_with_prefs(app, true, prefs.clone());
@@ -160,10 +177,11 @@ fn build_ui_state(app: &Application, startup: bool) -> UiRc {
 
 /// Preferences are read before entering GTK's event loop; tests inject defaults.
 fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
-    // ibus + GTK4 leaves the dead key (´ ~ `) stuck as preedit after composing
-    // á/ã. GTK's built-in input method composes dead keys itself.
-    // GTK_IM_MODULE in the environment still takes precedence over this.
-    if let Some(settings) = gtk::Settings::default() {
+    // The simple context works around stuck dead keys with ibus, but on
+    // macOS it consumes Command shortcuts before GTK dispatches them.
+    if !atalhos::MACOS
+        && let Some(settings) = gtk::Settings::default()
+    {
         settings.set_gtk_im_module(Some("gtk-im-context-simple"));
     }
 
@@ -346,9 +364,9 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     ui.borrow_mut().busca = Some(busca);
 
     let btn_smaller = Button::with_label("A−");
-    btn_smaller.set_tooltip_text(Some("Letra menor (Ctrl+-)"));
+    btn_smaller.set_tooltip_text(Some(&atalhos::rotulo("Letra menor (Ctrl+-)")));
     let btn_bigger = Button::with_label("A+");
-    btn_bigger.set_tooltip_text(Some("Letra maior (Ctrl+=)"));
+    btn_bigger.set_tooltip_text(Some(&atalhos::rotulo("Letra maior (Ctrl+=)")));
 
     let args_row = GtkBox::new(Orientation::Horizontal, 8);
     args_row.set_margin_start(8);
@@ -609,7 +627,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
             close_current_tab(ui);
         });
         k(&shortcuts, "<Primary>f", show_search);
-        k(&shortcuts, "<Primary>h", show_search);
+        k(&shortcuts, atalhos::TROCAR, show_search);
         k(&shortcuts, "<Primary>g", ir_para_linha);
         for accel in ["<Primary>equal", "<Primary>plus", "<Primary>KP_Add"] {
             k(&fkeys, accel, |ui| zoom(ui, 1));
@@ -619,16 +637,20 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         }
         k(&fkeys, "<Primary>0", |ui| zoom(ui, 0));
         // Capture: the editor would take Ctrl+Tab to move focus out.
-        k(&fkeys, "<Primary>Tab", |ui| abas::vizinha(ui, 1));
-        k(&fkeys, "<Primary>Page_Down", |ui| abas::vizinha(ui, 1));
+        k(&fkeys, "<Control>Tab", |ui| abas::vizinha(ui, 1));
+        k(&fkeys, atalhos::PROXIMA_ABA, |ui| abas::vizinha(ui, 1));
         // Shift+Tab arrives as ISO_Left_Tab.
-        for accel in ["<Primary><Shift>Tab", "<Primary><Shift>ISO_Left_Tab"] {
+        for accel in ["<Control><Shift>Tab", "<Control><Shift>ISO_Left_Tab"] {
             k(&fkeys, accel, |ui| abas::vizinha(ui, -1));
         }
-        k(&fkeys, "<Primary>Page_Up", |ui| abas::vizinha(ui, -1));
+        k(&fkeys, atalhos::ABA_ANTERIOR, |ui| abas::vizinha(ui, -1));
         for n in 1..=9u32 {
             let ui = Rc::clone(&ui);
-            add_shortcut(&fkeys, &format!("<Alt>{n}"), move || abas::numero(&ui, n));
+            add_shortcut(
+                &fkeys,
+                &format!("{}{n}", atalhos::ABA_NUMERO_MOD),
+                move || abas::numero(&ui, n),
+            );
         }
         k(&shortcuts, "<Primary><Shift>t", abas::reabrir);
         k(&shortcuts, "<Primary>p", navegar::abrir_rapido);
@@ -683,8 +705,11 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         file_scroll.add_controller(right);
         let ui_del = Rc::clone(&ui);
         let del = gtk::EventControllerKey::new();
-        del.connect_key_pressed(move |_, key, _, _| {
-            if key == Key::Delete || key == Key::KP_Delete {
+        del.connect_key_pressed(move |_, key, _, modifiers| {
+            let mac_delete = atalhos::MACOS
+                && key == Key::BackSpace
+                && (modifiers & gtk::accelerator_get_default_mod_mask()) == atalhos::PRIMARY_MASK;
+            if key == Key::Delete || key == Key::KP_Delete || mac_delete {
                 let (rel, _) = selected_tree_entry(&ui_del);
                 if !rel.is_empty() {
                     confirmar_apagar(&ui_del, &rel);

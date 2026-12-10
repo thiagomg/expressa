@@ -1444,38 +1444,19 @@ pub(crate) fn confirmar_apagar(ui: &UiRc, rel: &str) {
             });
         }
     };
-    let then_apagar = RefCell::new(Some(then_apagar));
-    let then_salvar = RefCell::new(Some(then_salvar));
-    let dlg = gtk::MessageDialog::builder()
-        .transient_for(&window)
-        .modal(true)
-        .message_type(gtk::MessageType::Warning)
-        .buttons(gtk::ButtonsType::None)
-        .text(format!("Apagar `{rel}`?"))
-        .secondary_text(format!(
-            "Há alterações não salvas em:\n{nomes}\n\
+    crate::confirmacao::escolher(
+        &window,
+        &format!("Apagar `{rel}`?"),
+        &format!(
+            "Há alterações não salvas em:\n{nomes}\n\n\
              Salvar grava esses arquivos e não apaga. Descartar apaga e perde as alterações."
-        ))
-        .build();
-    dlg.add_button("Cancelar", gtk::ResponseType::Cancel);
-    dlg.add_button("Descartar", gtk::ResponseType::Reject);
-    dlg.add_button("Salvar", gtk::ResponseType::Accept);
-    dlg.set_default_response(gtk::ResponseType::Cancel);
-    dlg.connect_response(move |d, resp| {
-        d.close();
-        match resp {
-            gtk::ResponseType::Accept => {
-                if let Some(f) = then_salvar.borrow_mut().take() {
-                    f();
-                }
-            }
-            gtk::ResponseType::Reject => {
-                if let Some(f) = then_apagar.borrow_mut().take() {
-                    f();
-                }
-            }
-            _ => {}
-        }
-    });
-    dlg.present();
+        ),
+        "Salvar",
+        false,
+        move |choice| match choice {
+            crate::documentos::UnsavedChoice::Save => then_salvar(),
+            crate::documentos::UnsavedChoice::Discard => then_apagar(),
+            crate::documentos::UnsavedChoice::Cancel => {}
+        },
+    );
 }

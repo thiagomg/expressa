@@ -73,9 +73,15 @@ impl PainelRepl {
             .build();
         let parar = Button::with_label("Parar");
         parar.set_sensitive(false);
-        parar.set_tooltip_text(Some("Interrompe a avaliação atual (Ctrl+C)"));
+        parar.set_tooltip_text(Some(&format!(
+            "Interrompe a avaliação atual ({})",
+            crate::atalhos::nome_acelerador("<Control>c")
+        )));
         let limpar = Button::with_label("Limpar");
-        limpar.set_tooltip_text(Some("Limpa o histórico visível (Ctrl+L)"));
+        limpar.set_tooltip_text(Some(&format!(
+            "Limpa o histórico visível ({})",
+            crate::atalhos::nome_acelerador(crate::atalhos::LIMPAR_REPL)
+        )));
         let reiniciar = Button::with_label("Reiniciar");
         reiniciar.set_tooltip_text(Some("Começa de novo: esquece as variáveis"));
         let linha = GtkBox::new(Orientation::Horizontal, 6);
@@ -494,7 +500,7 @@ impl PainelRepl {
         let p = Rc::downgrade(self);
         crate::add_shortcut_if(&teclas, "<Control>c", move || {
             p.upgrade().is_some_and(|p| {
-                if p.console.view.buffer().has_selection() {
+                if !crate::atalhos::MACOS && p.console.view.buffer().has_selection() {
                     return false;
                 }
                 p.interromper();
@@ -502,7 +508,7 @@ impl PainelRepl {
             })
         });
         let p = Rc::downgrade(self);
-        crate::add_shortcut_if(&teclas, "<Control>l", move || {
+        crate::add_shortcut_if(&teclas, crate::atalhos::LIMPAR_REPL, move || {
             if let Some(p) = p.upgrade() {
                 p.console.clear_scrollback();
             }

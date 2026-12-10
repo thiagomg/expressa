@@ -76,7 +76,10 @@ pub(crate) fn add_shortcut(
 pub(crate) fn menu_item(label: &str, action: &str, accel: Option<&str>) -> gio::MenuItem {
     let item = gio::MenuItem::new(Some(label), Some(action));
     if let Some(accel) = accel {
-        item.set_attribute_value("accel", Some(&accel.to_variant()));
+        item.set_attribute_value(
+            "accel",
+            Some(&atalhos::acelerador(accel).as_ref().to_variant()),
+        );
     }
     item
 }
@@ -466,7 +469,8 @@ pub(crate) fn add_shortcut_if(
     accel: &str,
     f: impl Fn() -> bool + 'static,
 ) {
-    let Some(trigger) = gtk::ShortcutTrigger::parse_string(accel) else {
+    let Some(trigger) = gtk::ShortcutTrigger::parse_string(atalhos::acelerador(accel).as_ref())
+    else {
         return;
     };
     controller.add_shortcut(gtk::Shortcut::new(

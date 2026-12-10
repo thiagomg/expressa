@@ -346,6 +346,7 @@ dependencies = [
 name = "expressa-aula"
 version = "0.5.4"
 dependencies = [
+ "cc",
  "expressa",
  "expressa-aula-proto",
  "expressa-aula-server",
