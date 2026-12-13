@@ -412,8 +412,17 @@ mod tests {
             }
             let app = dir.join("app.lep");
             let dep = dir.join("z_dep.lep");
-            std::fs::write(&app, "dep = importe \"./z_dep.lep\"\ncalcule = funcao(n) { n + dep::valor }\nantigo = 1\n").unwrap();
+            std::fs::write(
+                &app,
+                "importe \"./z_dep.lep\"\ncalcule = funcao(n) { n + valor }\nantigo = 1\n",
+            )
+            .unwrap();
             std::fs::write(&dep, "valor = 2\n").unwrap();
+            std::fs::write(
+                dir.join("espelho.lep"),
+                "importe \"z_dep\"\nimporte \"mat\"\n",
+            )
+            .unwrap();
 
             let mut input = io::Cursor::new("");
             let mut out = Vec::new();
@@ -431,28 +440,30 @@ mod tests {
             );
             session.eval(r#"importe "./app.lep""#).unwrap();
             session.eval(r#"m = importe "./app.lep""#).unwrap();
+            session.eval(r#"importe "./espelho.lep""#).unwrap();
+            session.eval(r#"importe "mat""#).unwrap();
             session.eval("x = 10\nf = calcule").unwrap();
 
             std::fs::write(
                 &app,
-                "dep = importe \"./z_dep.lep\"\ncalcule = funcao(n) { n * dep::valor }\nnovo = 3\n",
+                "importe \"./z_dep.lep\"\ncalcule = funcao(n) { n * valor }\nnovo = 3\n",
             )
             .unwrap();
             std::fs::write(&dep, "valor = 4\n").unwrap();
             session.eval(".reimporte").unwrap();
             let value = session
-                .eval("[calcule(x), m::calcule(x), novo, f(x)]")
+                .eval("[calcule(x), m::calcule(x), novo, f(x), valor, raiz(9)]")
                 .unwrap();
             assert_eq!(
                 value.repl_format(session.vm.numero_locale),
-                "[40, 40, 3, 12]"
+                "[40, 40, 3, 12, 4, 3]"
             );
             assert!(session.eval("antigo").is_err());
 
             std::fs::write(&dep, "valor = 5\n").unwrap();
             std::fs::write(
                 &app,
-                "dep = importe \"./z_dep.lep\"\ncalcule = funcao(n) { n * dep::valor }\nx = 999\n",
+                "importe \"./z_dep.lep\"\ncalcule = funcao(n) { n * valor }\nx = 999\n",
             )
             .unwrap();
             assert!(
@@ -472,7 +483,7 @@ mod tests {
 
             std::fs::write(
                 &app,
-                "dep = importe \"./z_dep.lep\"\ncalcule = funcao(n) { n * dep::valor }\n",
+                "importe \"./z_dep.lep\"\ncalcule = funcao(n) { n * valor }\n",
             )
             .unwrap();
             std::fs::write(&dep, "valor = )\n").unwrap();
@@ -488,9 +499,10 @@ mod tests {
 
             session.eval("m = 7").unwrap();
             std::fs::write(&dep, "valor = 6\n").unwrap();
+            std::fs::write(dir.join("espelho.lep"), "importe \"z_dep\"\n").unwrap();
             session.eval(".reimporte").unwrap();
-            let value = session.eval("[calcule(x), m]").unwrap();
-            assert_eq!(value.repl_format(session.vm.numero_locale), "[60, 7]");
+            let value = session.eval("[calcule(x), m, raiz(9)]").unwrap();
+            assert_eq!(value.repl_format(session.vm.numero_locale), "[60, 7, 3]");
         }
 
         std::fs::remove_dir_all(dir).unwrap();

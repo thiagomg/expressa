@@ -64,11 +64,6 @@ impl Bindings {
         }
         self.named.insert(name, value)
     }
-    #[cfg(feature = "terminal")]
-    pub(crate) fn remove(&mut self, name: &str) {
-        self.named.remove(name);
-    }
-
     pub fn iter(&self) -> impl Iterator<Item = (&String, &Value)> {
         self.named
             .iter()

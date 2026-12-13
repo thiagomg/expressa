@@ -107,7 +107,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use super::value::{Closure, ListaRc, MapaRc, Value};
 
@@ -126,9 +126,15 @@ pub struct Env {
     /// A function was defined here or in a block inside (see
     /// [`Env::marcar_funcao`]).
     pub(crate) criou_funcao: bool,
-    /// Names a flat `importe` published here, with the module path. They
-    /// cannot be reassigned, like native names (only a module frame has any).
-    importados: HashMap<String, String>,
+    /// Read-only names published by flat imports, with their original module.
+    importados: HashMap<String, ImportedName>,
+    /// Direct flat imports in execution order.
+    flat_imports: Vec<(Weak<RefCell<Env>>, Rc<str>)>,
+}
+
+struct ImportedName {
+    origin: Weak<RefCell<Env>>,
+    spec: Rc<str>,
 }
 
 #[derive(Debug)]
@@ -162,6 +168,7 @@ impl Env {
             kind,
             criou_funcao: false,
             importados: HashMap::new(),
+            flat_imports: Vec::new(),
         }))
     }
 
@@ -222,15 +229,59 @@ impl Env {
         Ok(())
     }
 
-    /// `name` was published here by a flat `importe` of `module`.
-    pub(crate) fn marcar_importado(&mut self, name: &str, module: &str) {
-        self.importados.insert(name.to_string(), module.to_string());
+    pub(crate) fn imported_origin(&self, name: &str) -> Option<&Weak<RefCell<Env>>> {
+        self.importados.get(name).map(|imported| &imported.origin)
+    }
+
+    pub(crate) fn already_imported(&self, module: &Weak<RefCell<Env>>) -> bool {
+        self.flat_imports
+            .iter()
+            .any(|(other, _)| other.ptr_eq(module))
+    }
+
+    pub(crate) fn publish_import(
+        &mut self,
+        module: Weak<RefCell<Env>>,
+        spec: &str,
+        bindings: Vec<(String, Value, Weak<RefCell<Env>>)>,
+    ) {
+        let spec: Rc<str> = spec.into();
+        for (name, value, origin) in bindings {
+            self.importados.insert(
+                name.clone(),
+                ImportedName {
+                    origin,
+                    spec: Rc::clone(&spec),
+                },
+            );
+            self.define(name, value);
+        }
+        self.flat_imports.push((module, spec));
     }
 
     #[cfg(feature = "terminal")]
-    pub(crate) fn remover_importado(&mut self, name: &str) {
-        self.importados.remove(name);
-        self.vars.remove(name);
+    pub(crate) fn flat_imports(&self) -> &[(Weak<RefCell<Env>>, Rc<str>)] {
+        &self.flat_imports
+    }
+
+    #[cfg(feature = "terminal")]
+    pub(crate) fn without_flat_imports(&self) -> Rc<RefCell<Self>> {
+        let staged = Self::new(self.kind, self.parent.clone());
+        let mut frame = staged.borrow_mut();
+        for (name, value) in self.vars.iter() {
+            if !self.importados.contains_key(name) {
+                frame.define(name.clone(), value.clone());
+            }
+        }
+        drop(frame);
+        staged
+    }
+
+    #[cfg(feature = "terminal")]
+    pub(crate) fn replace_flat_imports(&mut self, staged: &mut Self) {
+        self.vars = std::mem::take(&mut staged.vars);
+        self.importados = std::mem::take(&mut staged.importados);
+        self.flat_imports = std::mem::take(&mut staged.flat_imports);
     }
 
     /// Validate without publishing a binding (used to preflight imports).
@@ -257,10 +308,10 @@ impl Env {
                         name: name.to_string(),
                     });
                 }
-                if let Some(module) = e.importados.get(name) {
+                if let Some(imported) = e.importados.get(name) {
                     return Err(AssignError::Imported {
                         name: name.to_string(),
-                        module: module.clone(),
+                        module: imported.spec.to_string(),
                     });
                 }
                 drop(e);

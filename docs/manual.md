@@ -273,7 +273,7 @@ Os módulos nativos incluem `tela`, `mat`, `matriz`, `arquivo`, `sistema`, `cron
 
 Em uma importação sem `/` nem `.lep`, a Expressa procura um módulo nativo. Se houver um arquivo local com o mesmo nome, a importação é ambígua e gera erro. Use `importe "./matriz"` para escolher explicitamente o arquivo local. Os caminhos de importação são relativos à pasta do arquivo que faz o `importe`.
 
-Sem apelido, os nomes do módulo ficam disponíveis diretamente no escopo da importação. Se algum desses nomes já estiver em uso (no programa, no núcleo ou em outro módulo), ocorre um erro. Depois da importação, esses nomes também não podem ser reatribuídos: `importe "mat"` seguido de `raiz = 1` é erro. Use um apelido para evitar o conflito, como em `g = importe "tela_grafica"`; com apelido, nada é espalhado no escopo. Parâmetros e variáveis de laço podem usar esses nomes. `importe "tela_gráfica"` também funciona.
+Sem apelido, os nomes do módulo ficam disponíveis diretamente no escopo da importação. Dois módulos que importam a mesma dependência sem apelido podem ser importados juntos, com os nomes da dependência disponíveis uma única vez. Quando o mesmo nome vem de módulos de origem diferentes ou já está em uso no programa ou no núcleo, ocorre um erro. Depois da importação, esses nomes ficam protegidos contra reatribuição. Por exemplo, `importe "mat"` seguido de `raiz = 1` é erro. Para evitar conflitos, use um apelido como `g = importe "tela_grafica"` e acesse os nomes com o prefixo `g::`. Parâmetros e variáveis de laço podem usar esses nomes. `importe "tela_gráfica"` também funciona.
 
 ---
 
