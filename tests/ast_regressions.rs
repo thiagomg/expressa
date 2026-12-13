@@ -257,6 +257,54 @@ impl Drop for ModuleDir {
 }
 
 #[test]
+fn flat_imports_share_exports_from_the_same_dependency() {
+    let dir = ModuleDir::new();
+    std::fs::write(
+        dir.0.join("basicas.lep"),
+        "escreva(\"carregou\")\ndivisivel = funcao(a, b) { a % b == 0 }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.0.join("mmc.lep"),
+        "importe \"basicas\"\nmmc = funcao() { divisivel(12, 6) }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.0.join("mdc.lep"),
+        "importe \"./basicas.lep\"\nmdc = funcao() { divisivel(12, 5) }\n",
+    )
+    .unwrap();
+
+    assert_eq!(
+        dir.run(
+            r#"
+importe "mmc"
+importe "mdc"
+escreva(mmc(), mdc(), divisivel(8, 2))
+importe "basicas"
+"#
+        )
+        .unwrap(),
+        "carregou\nverdadeiro falso verdadeiro\n"
+    );
+    let repeated = dir
+        .run("importe \"mmc\"\nimporte \"./mmc.lep\"")
+        .unwrap_err();
+    assert!(
+        repeated.message.contains("já existe `divisivel`"),
+        "{repeated}"
+    );
+
+    // The same source text in a different module still declares a distinct name.
+    std::fs::copy(dir.0.join("basicas.lep"), dir.0.join("outras.lep")).unwrap();
+    let conflict = dir.run("importe \"mmc\"\nimporte \"outras\"").unwrap_err();
+    assert!(
+        conflict.message.contains("já existe `divisivel`"),
+        "{conflict}"
+    );
+}
+
+#[test]
 fn failed_file_import_with_late_name_collision_is_atomic() {
     let dir = ModuleDir::new();
     std::fs::write(dir.0.join("module.lep"), "aaa = 1\nf = 3\n").unwrap();

@@ -697,7 +697,7 @@ importe "matematica"           // disponibiliza os nomes no escopo atual
 soma(10, 5)
 ```
 
-Na importação sem apelido, os nomes do módulo são disponibilizados diretamente no escopo atual. Se algum deles já existir, seja no programa, no núcleo ou em outro módulo importado, ocorre um erro como ``já existe `fundo` neste escopo``. A importação não substitui o nome anterior. Importar o mesmo módulo duas vezes sem apelido também produz erro.
+Na importação sem apelido, os nomes do módulo são disponibilizados diretamente no escopo atual, incluindo os nomes que ele próprio importou sem apelido. Quando duas importações trazem um nome definido no mesmo módulo de origem para o mesmo escopo, basta a primeira para disponibilizá-lo. Um nome já usado pelo programa, pelo núcleo ou por um módulo de origem diferente produz um erro como ``já existe `fundo` neste escopo``. Repetir diretamente a importação sem apelido de um módulo com nomes também produz erro.
 
 Para evitar conflitos, use um apelido: `g = importe "tela_grafica"`. Nesse caso, os nomes são acessados pelo módulo, como `g::fundo`, e não são introduzidos diretamente no escopo. Módulos com apelidos diferentes podem ter funções de mesmo nome, como `t::fundo` e `g::fundo`.
 

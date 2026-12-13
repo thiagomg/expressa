@@ -96,7 +96,6 @@ struct FileModule {
 #[derive(Default)]
 struct ReplImports {
     env: Weak<RefCell<Env>>,
-    flat: std::collections::BTreeMap<PathBuf, String>,
     aliases: HashMap<String, PathBuf>,
 }
 
@@ -935,14 +934,10 @@ impl<'a, 'c> Vm<'a, 'c> {
         let module_env = self.file_module(&path, &key, import.span)?;
         self.bind_imported(import, env, module_env)?;
         #[cfg(feature = "terminal")]
-        if self.repl_imports.env.as_ptr() == Rc::as_ptr(env) {
-            if let Some(alias) = &import.alias {
-                self.repl_imports.aliases.insert(alias.clone(), key.clone());
-            } else {
-                self.repl_imports
-                    .flat
-                    .insert(key.clone(), import.path.clone());
-            }
+        if self.repl_imports.env.as_ptr() == Rc::as_ptr(env)
+            && let Some(alias) = &import.alias
+        {
+            self.repl_imports.aliases.insert(alias.clone(), key.clone());
         }
         self.module_names
             .entry(key)
@@ -1009,45 +1004,24 @@ impl<'a, 'c> Vm<'a, 'c> {
             keys.insert(old_key, key);
         }
 
-        // Check all new exports before changing any session binding.
-        let mut old_exports = HashSet::new();
-        for key in self.repl_imports.flat.keys() {
-            old_exports.extend(
-                previous[key]
-                    .env
-                    .borrow()
-                    .vars
-                    .iter()
-                    .map(|(name, _)| name.clone()),
-            );
-        }
-        let mut exports = HashMap::new();
-        for (old_key, spec) in &self.repl_imports.flat {
-            for (name, value) in self.modules[&keys[old_key]].env.borrow().bindings_sorted() {
-                if exports.contains_key(&name)
-                    || (!old_exports.contains(&name) && Env::definido_no_programa(env, &name))
-                {
-                    return Err(self.err(
-                        format!(r#"já existe `{name}` neste escopo ao reimportar "{spec}""#),
-                        span,
-                    ));
-                }
-                if !old_exports.contains(&name) {
-                    Env::check_assign(env, &name)
-                        .map_err(|err| self.assignment_error(err, span))?;
-                }
-                exports.insert(name, (value, spec.clone()));
-            }
+        // Replay flat imports in a temporary scope so a failed reload leaves the
+        // session intact. Native modules keep their existing environments.
+        let updated: HashMap<_, _> = keys
+            .iter()
+            .map(|(&old_key, key)| (Rc::as_ptr(&previous[old_key].env), &self.modules[key].env))
+            .collect();
+        let staged = env.borrow().without_flat_imports();
+        for (module, spec) in env.borrow().flat_imports() {
+            let module = updated
+                .get(&module.as_ptr())
+                .map(|module| Rc::clone(module))
+                .or_else(|| module.upgrade())
+                .expect("an imported module is kept alive by the VM");
+            self.bind_flat_import(spec, &staged, &module, span)?;
         }
 
         let mut frame = env.borrow_mut();
-        for name in old_exports {
-            frame.remover_importado(&name);
-        }
-        for (name, (value, spec)) in exports {
-            frame.marcar_importado(&name, &spec);
-            frame.define(name, value);
-        }
+        frame.replace_flat_imports(&mut staged.borrow_mut());
         self.repl_imports.aliases.retain(|alias, key| {
             let Some(Value::Modulo(module)) = frame.vars.get_mut(alias) else {
                 return false;
@@ -1059,10 +1033,6 @@ impl<'a, 'c> Vm<'a, 'c> {
             *key = keys[&*key].clone();
             true
         });
-        self.repl_imports.flat = std::mem::take(&mut self.repl_imports.flat)
-            .into_iter()
-            .map(|(key, spec)| (keys[&key].clone(), spec))
-            .collect();
         for (old_key, key) in keys {
             self.module_names.insert(key, names[old_key].clone());
         }
@@ -1182,26 +1152,47 @@ impl<'a, 'c> Vm<'a, 'c> {
         module_env: Rc<RefCell<Env>>,
     ) -> Result<(), EvalError> {
         if let Some(alias) = &import.alias {
-            self.assign_name(env, alias, Value::Modulo(module_env), import.span)?;
+            self.assign_name(env, alias, Value::Modulo(module_env), import.span)
         } else {
-            let bindings = module_env.borrow().bindings_sorted();
-            // Validate the complete export set before publishing any binding.
-            for (name, _) in &bindings {
-                if Env::definido_no_programa(env, name) {
-                    return Err(self.err(
-                        format!(
-                            "já existe `{name}` neste escopo. Use um apelido: m = importe \"{}\"",
-                            import.path
-                        ),
-                        import.span,
-                    ));
-                }
-                Env::check_assign(env, name).map_err(|e| self.assignment_error(e, import.span))?;
+            self.bind_flat_import(&import.path, env, &module_env, import.span)
+        }
+    }
+
+    fn bind_flat_import(
+        &self,
+        spec: &str,
+        env: &Rc<RefCell<Env>>,
+        module_env: &Rc<RefCell<Env>>,
+        span: Span,
+    ) -> Result<(), EvalError> {
+        let module = Rc::downgrade(module_env);
+        let source = module_env.borrow();
+        let repeated = env.borrow().already_imported(&module);
+        let mut pending = Vec::new();
+        // Validate the complete export set before publishing any binding.
+        for (name, value) in source.bindings_sorted() {
+            let origin = source.imported_origin(&name).unwrap_or(&module);
+            if !repeated
+                && env
+                    .borrow()
+                    .imported_origin(&name)
+                    .is_some_and(|existing| existing.ptr_eq(origin))
+            {
+                continue;
             }
-            for (name, value) in bindings {
-                self.assign_name(env, &name, value, import.span)?;
-                env.borrow_mut().marcar_importado(&name, &import.path);
+            if repeated || Env::definido_no_programa(env, &name) {
+                return Err(self.err(
+                    format!(
+                        "já existe `{name}` neste escopo. Use um apelido: m = importe \"{spec}\""
+                    ),
+                    span,
+                ));
             }
+            Env::check_assign(env, &name).map_err(|e| self.assignment_error(e, span))?;
+            pending.push((name, value, origin.clone()));
+        }
+        if !repeated {
+            env.borrow_mut().publish_import(module, spec, pending);
         }
         Ok(())
     }
