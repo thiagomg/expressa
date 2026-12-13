@@ -118,8 +118,8 @@ execute `CARGO_PROFILE=release-lto ./empacotar-arch.sh --syncdeps`.
 
 ### Builds no GitHub
 
-O workflow [Build packages](.github/workflows/build.yml) compila e empacota a cada
-push, incluindo merges de pull requests, com o perfil `release-lto`.
+O workflow [Build packages](.github/workflows/build.yml) compila e empacota com o
+perfil `release-lto` quando uma tag Git é enviada ao GitHub.
 
 No GitHub, abra **Actions → Build packages → execução → Artifacts** para baixar:
 
