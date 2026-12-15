@@ -247,7 +247,7 @@ impl Doc {
         ] {
             table.add(t);
         }
-        let view: SourceView = glib::Object::builder::<crate::editing::EditorView>()
+        let view = glib::Object::builder::<crate::editing::EditorView>()
             .property("buffer", &buffer)
             .property("monospace", true)
             .property("show-line-numbers", true)
@@ -257,8 +257,7 @@ impl Doc {
             .property("tab-width", 4u32)
             .property("indent-width", 4i32)
             .property("insert-spaces-instead-of-tabs", true)
-            .build()
-            .upcast();
+            .build();
         view.add_css_class("aula-code");
         view.set_wrap_mode(gtk::WrapMode::None);
         view.set_accepts_tab(true);
@@ -305,6 +304,7 @@ impl Doc {
 
         crate::indent::attach_electric(&buffer);
         crate::pares::attach(&buffer);
+        view.follow_edits(&buffer);
         // Loading the file is not an undo step, and it is the saved state.
         buffer.begin_irreversible_action();
         buffer.set_text(text);
@@ -332,7 +332,7 @@ impl Doc {
             analysis_id: Cell::new(0),
             untitled,
             buffer,
-            view,
+            view: view.upcast(),
             page,
             tab,
             label,

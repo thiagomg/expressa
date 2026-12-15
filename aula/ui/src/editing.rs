@@ -1,10 +1,14 @@
 //! Line commands: comment/uncomment (Ctrl+/), duplicate (Ctrl+D) and move
 //! (Alt+↑/↓). Each one is a single undo step.
 
+use std::cell::Cell;
+
 use gtk::prelude::*;
 use gtk::{glib, subclass::prelude::*};
 use sourceview5::Buffer as SourceBuffer;
 use sourceview5::subclass::prelude::ViewImpl;
+
+const CURSOR_MARGIN_LINES: i32 = 3;
 
 fn line_text(buffer: &SourceBuffer, line: i32) -> String {
     let Some(start) = buffer.iter_at_line(line) else {
@@ -172,7 +176,9 @@ mod imp {
     use super::*;
 
     #[derive(Default)]
-    pub struct EditorView;
+    pub struct EditorView {
+        pub(super) cursor_scroll_pending: Cell<bool>,
+    }
 
     #[glib::object_subclass]
     impl ObjectSubclass for EditorView {
@@ -182,10 +188,25 @@ mod imp {
     }
 
     impl ObjectImpl for EditorView {}
-    impl WidgetImpl for EditorView {}
+    impl WidgetImpl for EditorView {
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            let view = self.obj();
+            let (_, line_height) = view.create_pango_layout(None).pixel_size();
+            let padding = CURSOR_MARGIN_LINES * line_height;
+            if view.bottom_margin() != padding {
+                view.set_bottom_margin(padding);
+            }
+            self.parent_size_allocate(width, height, baseline);
+        }
+    }
     impl ViewImpl for EditorView {}
 
     impl TextViewImpl for EditorView {
+        fn move_cursor(&self, step: gtk::MovementStep, count: i32, extend_selection: bool) {
+            self.parent_move_cursor(step, count, extend_selection);
+            self.obj().queue_cursor_scroll();
+        }
+
         fn paste_clipboard(&self) {
             // Paste a single plain-text insert so electric indent doesn't
             // interrupt a paste split into tagged runs. Overriding the class
@@ -219,9 +240,60 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Scrollable;
 }
 
+impl EditorView {
+    pub(crate) fn follow_edits(&self, buffer: &SourceBuffer) {
+        let view = self.downgrade();
+        buffer.connect_end_user_action(move |_| {
+            if let Some(view) = view.upgrade() {
+                view.queue_cursor_scroll();
+            }
+        });
+    }
+
+    fn queue_cursor_scroll(&self) {
+        if !self.has_focus() || self.imp().cursor_scroll_pending.replace(true) {
+            return;
+        }
+        let view = self.downgrade();
+        // Read the cursor after paired delimiters and GTK's line layout have settled.
+        glib::idle_add_local_once(move || {
+            let Some(view) = view.upgrade() else { return };
+            view.imp().cursor_scroll_pending.set(false);
+            if view.has_focus() && view.is_mapped() && view.is_cursor_visible() {
+                view.scroll_with_cursor_margin();
+            }
+        });
+    }
+
+    fn scroll_with_cursor_margin(&self) {
+        let Some(adjustment) = self.vadjustment() else {
+            return;
+        };
+        let buffer = self.buffer();
+        let cursor = buffer.iter_at_mark(&buffer.get_insert());
+        let (line_top, line_height) = self.line_yrange(&cursor);
+        let visible = self.visible_rect();
+        // Keep the cursor line fully visible even in a very short editor pane.
+        let margin = self
+            .bottom_margin()
+            .min((visible.height() - line_height).max(0) / 2);
+        let top_delta = line_top - margin - visible.y();
+        let bottom_delta = line_top + line_height + margin - (visible.y() + visible.height());
+        let delta = if top_delta < 0 {
+            top_delta
+        } else {
+            bottom_delta.max(0)
+        };
+        if delta != 0 {
+            adjustment.set_value(adjustment.value() + f64::from(delta));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
 
     fn buf(text: &str) -> Option<SourceBuffer> {
         if !gtk::is_initialized() && gtk::init().is_err() {
@@ -253,6 +325,101 @@ mod tests {
             &b.iter_at_line_offset(l2, c2).unwrap(),
             &b.iter_at_line_offset(l1, c1).unwrap(),
         );
+    }
+
+    #[test]
+    fn scroll_margin_keeps_the_closing_brace_visible_after_enter() {
+        crate::gtk_test::run(|| {
+            let prefix = "a = 1\n".repeat(60);
+            let doc = crate::docs::Doc::new(
+                None,
+                "sem-titulo.lep".into(),
+                &format!("{prefix}se a == 1 {{}}"),
+                &sourceview5::LanguageManager::new(),
+                &sourceview5::SearchSettings::new(),
+            );
+            let window = gtk::Window::builder()
+                .default_width(360)
+                .default_height(200)
+                .child(&doc.page)
+                .build();
+            let view = &doc.view;
+            let b = &doc.buffer;
+            let adjustment = view.vadjustment().unwrap();
+            let wait_for = |stage: &str, ready: &dyn Fn() -> bool| {
+                let deadline = Instant::now() + Duration::from_secs(5);
+                while !ready() {
+                    assert!(
+                        Instant::now() < deadline,
+                        "editor layout or scroll timed out: {stage}"
+                    );
+                    glib::MainContext::default().iteration(false);
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            };
+            let visible_bottom = || {
+                let rect = view.visible_rect();
+                rect.y() + rect.height()
+            };
+            window.present();
+            view.grab_focus();
+
+            let mut closing = b.end_iter();
+            closing.backward_char();
+            wait_for("initial layout", &|| {
+                view.has_focus()
+                    && view.line_yrange(&closing).1 > 0
+                    && adjustment.upper() > adjustment.page_size()
+            });
+            b.place_cursor(&closing);
+            let (line_top, line_height) = view.line_yrange(&closing);
+            let padding = view.bottom_margin();
+            assert!((padding - 3 * line_height).abs() <= 3);
+            adjustment.set_value(f64::from(
+                line_top + line_height - view.visible_rect().height(),
+            ));
+            assert_eq!(visible_bottom(), line_top + line_height);
+
+            view.emit_by_name::<()>("insert-at-cursor", &[&"\n"]);
+            assert_eq!(text(b), format!("{prefix}se a == 1 {{\n    \n}}"));
+            assert_eq!(cursor(b), (61, 4));
+            wait_for("opening the block", &|| {
+                let (cursor_top, cursor_height) =
+                    view.line_yrange(&b.iter_at_mark(&b.get_insert()));
+                let (closing_top, closing_height) = view.line_yrange(&b.end_iter());
+                closing_height > 0
+                    && visible_bottom() >= closing_top + closing_height
+                    && visible_bottom() >= cursor_top + cursor_height + padding
+            });
+
+            view.emit_by_name::<()>(
+                "move-cursor",
+                &[&gtk::MovementStep::DisplayLines, &1i32, &false],
+            );
+            assert_eq!(cursor(b).0, 62);
+            wait_for("moving to the closing brace", &|| {
+                let (closing_top, closing_height) = view.line_yrange(&b.end_iter());
+                visible_bottom() >= closing_top + closing_height + padding
+            });
+
+            let css = gtk::CssProvider::new();
+            css.load_from_data("textview.scroll-margin-test { font-size: 30pt; }");
+            let display = view.display();
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &css,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 2,
+            );
+            view.add_css_class("scroll-margin-test");
+            wait_for("resizing the font", &|| {
+                let (_, zoomed_height) = view.line_yrange(&b.end_iter());
+                zoomed_height > line_height
+                    && view.bottom_margin() > padding
+                    && (view.bottom_margin() - 3 * zoomed_height).abs() <= 3
+            });
+            gtk::style_context_remove_provider_for_display(&display, &css);
+            window.destroy();
+        });
     }
 
     // One test: GTK objects must stay on the thread that initialized GTK.
