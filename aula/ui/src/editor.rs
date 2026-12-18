@@ -283,6 +283,24 @@ pub(crate) fn open_doc(ui: &UiRc, path: Option<String>, text: &str) -> Rc<Doc> {
     doc
 }
 
+// On macOS Option is Alt. Capture it before GtkSourceView's move-words
+// binding can transpose the text.
+fn mac_word_shortcuts(keys: &gtk::ShortcutController, view: &sourceview5::View) {
+    for (accel, count, extend) in [
+        ("<Alt>Left", -1, false),
+        ("<Alt>Right", 1, false),
+        ("<Alt><Shift>Left", -1, true),
+        ("<Alt><Shift>Right", 1, true),
+    ] {
+        let view = view.downgrade();
+        add_shortcut(keys, accel, move || {
+            if let Some(view) = view.upgrade() {
+                view.emit_move_cursor(gtk::MovementStep::Words, count, extend);
+            }
+        });
+    }
+}
+
 /// Mouse and keys of one editor view.
 pub(crate) fn attach_editor_input(ui: &UiRc, doc: &Rc<Doc>, vh: &Rc<ViewHelp>) {
     let view = doc.view.clone();
@@ -340,6 +358,7 @@ pub(crate) fn attach_editor_input(ui: &UiRc, doc: &Rc<Doc>, vh: &Rc<ViewHelp>) {
     let keys = gtk::ShortcutController::new();
     keys.set_propagation_phase(gtk::PropagationPhase::Capture);
     if crate::atalhos::MACOS {
+        mac_word_shortcuts(&keys, &view);
         for (accel, redo) in [("<Primary>z", false), ("<Primary><Shift>z", true)] {
             let view = doc.view.downgrade();
             add_shortcut_if(&keys, accel, move || {
@@ -1235,4 +1254,41 @@ pub(crate) fn search_replace_all(ui: &UiRc) {
         Ok(()) => set_status(ui, "substituições feitas"),
         Err(e) => set_status(ui, &format!("substituir: {e}")),
     }
+}
+
+#[test]
+#[cfg(not(target_os = "macos"))] // The GTK test runner uses a worker thread.
+fn option_arrows_navigate_and_select_without_moving_text() {
+    crate::gtk_test::run(|| {
+        let view = sourceview5::View::new();
+        let buffer = view.buffer();
+        let keys = gtk::ShortcutController::new();
+        mac_word_shortcuts(&keys, &view);
+        buffer.set_text("uma palavra");
+        for (accel, start, end, select) in [
+            ("<Alt>Right", 0, 3, false),
+            ("<Alt>Left", 11, 4, false),
+            ("<Alt><Shift>Right", 0, 3, true),
+            ("<Alt><Shift>Left", 11, 4, true),
+        ] {
+            buffer.place_cursor(&buffer.iter_at_offset(start));
+            let trigger = gtk::ShortcutTrigger::parse_string(accel).unwrap();
+            let shortcut = (0..keys.n_items())
+                .filter_map(|i| keys.item(i)?.downcast::<gtk::Shortcut>().ok())
+                .find(|s| s.trigger().unwrap().to_str() == trigger.to_str())
+                .unwrap();
+            assert!(shortcut.action().unwrap().activate(
+                gtk::ShortcutActionFlags::empty(),
+                &view,
+                None
+            ));
+            assert_eq!(buffer.cursor_position(), end);
+            let anchor = buffer.iter_at_mark(&buffer.selection_bound()).offset();
+            assert_eq!(anchor, if select { start } else { end });
+            assert_eq!(
+                buffer.text(&buffer.start_iter(), &buffer.end_iter(), true),
+                "uma palavra"
+            );
+        }
+    });
 }

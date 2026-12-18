@@ -128,6 +128,10 @@ pub fn mostrar(parent: &impl IsA<gtk::Window>) {
             &[
                 ("Ctrl+/", "comentar ou descomentar as linhas"),
                 ("Ctrl+D", "duplicar as linhas"),
+                #[cfg(target_os = "macos")]
+                ("⌥← · ⌥→", "mover o cursor uma palavra por vez"),
+                #[cfg(target_os = "macos")]
+                ("⌥⇧← · ⌥⇧→", "selecionar por palavra"),
                 (&nome_acelerador(COMPLETAR), "mostrar sugestões de código"),
                 (
                     &format!(
