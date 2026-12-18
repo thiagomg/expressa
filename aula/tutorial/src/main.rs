@@ -55,6 +55,15 @@ fn main() {
 }
 
 fn build_ui(app: &Application) {
+    #[cfg(target_os = "macos")]
+    {
+        unsafe extern "C" {
+            fn expressa_icone_tutorial(png: *const u8, len: usize);
+        }
+        let logo = include_bytes!("../../../res/expressa-2.png");
+        // SAFETY: GTK activates on the AppKit main thread and the PNG is static.
+        unsafe { expressa_icone_tutorial(logo.as_ptr(), logo.len()) };
+    }
     install_css();
     let win = ApplicationWindow::builder()
         .application(app)

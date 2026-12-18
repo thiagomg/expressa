@@ -400,6 +400,7 @@ dependencies = [
 name = "expressa-tutorial"
 version = "0.5.6"
 dependencies = [
+ "cc",
  "gtk4",
  "sourceview5",
  "winresource",
