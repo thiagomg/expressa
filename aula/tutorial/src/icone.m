@@ -40,15 +40,6 @@ void expressa_icone_tutorial(const unsigned char *png, size_t len)
             [page transformUsingAffineTransform:mirror];
         }
 
-        NSBezierPath *ribbon = [NSBezierPath bezierPath];
-        [ribbon moveToPoint:NSMakePoint(435, 173)];
-        [ribbon lineToPoint:NSMakePoint(462, 174)];
-        [ribbon lineToPoint:NSMakePoint(462, 109)];
-        [ribbon lineToPoint:NSMakePoint(449, 120)];
-        [ribbon lineToPoint:NSMakePoint(435, 109)];
-        [ribbon closePath];
-        [[NSColor colorWithSRGBRed:0.19 green:0.56 blue:0.22 alpha:1] setFill];
-        [ribbon fill];
         return YES;
     }];
 }
