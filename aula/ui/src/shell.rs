@@ -283,6 +283,7 @@ pub(crate) fn install_menubar(
     add_win_action(win, ui, "entrar", |ui| send_debug_cmd(ui, "entrar"));
     add_win_action(win, ui, "sair", |ui| send_debug_cmd(ui, "sair"));
     add_win_action(win, ui, "ponto", toggle_breakpoint_here);
+    add_win_action(win, ui, "preferencias", crate::preferencias::mostrar);
     add_win_action(win, ui, "letra-maior", |ui| zoom(ui, 1));
     add_win_action(win, ui, "letra-menor", |ui| zoom(ui, -1));
     add_win_action(win, ui, "letra-normal", |ui| zoom(ui, 0));
@@ -439,6 +440,11 @@ pub(crate) fn install_menubar(
     tema.append_item(&menu_radio("E_scuro", "win.tema", "escuro"));
     aparencia.append_section(None, &tema);
     ver.append_section(None, &aparencia);
+    ver.append_item(&menu_item(
+        "_Preferências…",
+        "win.preferencias",
+        Some("<Primary>comma"),
+    ));
 
     let ajuda = gio::Menu::new();
     ajuda.append_item(&menu_item("_Tutoriais", "win.tutoriais", None));

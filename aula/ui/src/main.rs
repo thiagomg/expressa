@@ -41,6 +41,7 @@ mod pares;
 mod pendencias;
 mod pendencias_ui;
 mod prefs;
+mod preferencias;
 mod projeto;
 mod projetos_menu;
 mod recuperacao;
@@ -188,7 +189,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     let theme_css = ThemeCss::install();
     theme_css.apply(prefs.dark);
     let font_css = FontCss::install();
-    font_css.set_size(prefs.font_size);
+    font_css.apply(&prefs);
 
     let pasta_abs = expand_tilde(&prefs.pasta);
     let pasta_shown = if prefs.pasta.is_empty() {
@@ -656,6 +657,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         k(&shortcuts, "<Primary>p", navegar::abrir_rapido);
         k(&shortcuts, "<Primary><Shift>f", buscar_no_projeto);
         k(&shortcuts, "<Primary><Shift>o", navegar::funcoes_do_arquivo);
+        k(&shortcuts, "<Primary>comma", preferencias::mostrar);
         k(&shortcuts, "<Primary>question", |ui| {
             atalhos::mostrar(&ui.borrow().window)
         });

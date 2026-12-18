@@ -1,11 +1,11 @@
-//! Font size (zoom for projectors) and light/dark theme, saved in
+//! Font family, size (zoom for projectors) and light/dark theme, saved in
 //! `~/.config/expressa-aula/prefs`.
 
 use std::path::{Path, PathBuf};
 
 pub const DEFAULT_FONT: u32 = 11;
-const MIN_FONT: u32 = 7;
-const MAX_FONT: u32 = 40;
+pub(crate) const MIN_FONT: u32 = 7;
+pub(crate) const MAX_FONT: u32 = 40;
 
 /// How many recent projects are kept.
 const RECENTES_MAXIMO: usize = 10;
@@ -53,6 +53,7 @@ impl Recente {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Prefs {
     pub config_path: Option<PathBuf>,
+    pub font_family: String,
     pub font_size: u32,
     pub dark: bool,
     /// The one-time invitation to install examples has already been shown.
@@ -77,6 +78,7 @@ impl Default for Prefs {
     fn default() -> Self {
         Self {
             config_path: None,
+            font_family: String::new(),
             font_size: DEFAULT_FONT,
             dark: false,
             exemplos_perguntados: false,
@@ -106,6 +108,7 @@ impl Prefs {
                 continue;
             };
             match k.trim() {
+                "familia_fonte" => p.font_family = v.trim().to_string(),
                 "fonte" => {
                     if let Ok(n) = v.trim().parse::<u32>() {
                         p.font_size = n.clamp(MIN_FONT, MAX_FONT);
@@ -136,8 +139,9 @@ impl Prefs {
 
     pub fn to_text(&self) -> String {
         let mut t = format!(
-            "fonte={}\ntema={}\npasta={}\nservidor={}\nprojeto={}\narquivo={}\n\
+            "familia_fonte={}\nfonte={}\ntema={}\npasta={}\nservidor={}\nprojeto={}\narquivo={}\n\
              mostrar_argumentos={}\nmostrar_painel={}\nmostrar_inferior={}\nexemplos_perguntados={}\n",
+            self.font_family,
             self.font_size,
             if self.dark { "escuro" } else { "claro" },
             self.pasta,
@@ -250,7 +254,7 @@ fn path_for_display_with_home(path: &Path, home: Option<PathBuf>) -> String {
     shown
 }
 
-/// Applies the font size to every widget with the `aula-code` class (the
+/// Applies the font family and size to every widget with the `aula-code` class (the
 /// editors and the output pane).
 pub struct FontCss(gtk::CssProvider);
 
@@ -267,9 +271,17 @@ impl FontCss {
         Self(css)
     }
 
-    pub fn set_size(&self, pt: u32) {
-        self.0
-            .load_from_data(&format!("textview.aula-code {{ font-size: {pt}pt; }}"));
+    pub fn apply(&self, prefs: &Prefs) {
+        let pt = prefs.font_size;
+        let family = if prefs.font_family.is_empty() {
+            String::new()
+        } else {
+            let name = prefs.font_family.replace('\\', "\\\\").replace('"', "\\\"");
+            format!("font-family: \"{name}\", monospace;")
+        };
+        self.0.load_from_data(&format!(
+            "textview.aula-code {{ {family} font-size: {pt}pt; }}"
+        ));
     }
 }
 
@@ -699,11 +711,12 @@ mod tests {
     #[test]
     fn parse_and_print() {
         let p = Prefs::parse(
-            "fonte=18\ntema=escuro\nprojeto=aula-2\n\
+            "familia_fonte=JetBrains Mono\nfonte=18\ntema=escuro\nprojeto=aula-2\n\
              recente=servidor\thttp://s:1\tana\taula-2\nrecente=local\t/home/ana/x\n\
              recente=lixo\n",
         );
         let expect = Prefs {
+            font_family: "JetBrains Mono".into(),
             font_size: 18,
             dark: true,
             projeto: "aula-2".into(),
@@ -765,11 +778,12 @@ mod tests {
 
     #[test]
     fn zoom_steps_and_limits() {
-        let mut p = Prefs::default();
+        let mut p = Prefs::parse("familia_fonte=Menlo\n");
         p.zoom(2);
         assert_eq!(p.font_size, DEFAULT_FONT + 2);
         p.zoom(0);
         assert_eq!(p.font_size, DEFAULT_FONT);
+        assert_eq!(p.font_family, "Menlo");
         for _ in 0..50 {
             p.zoom(-1);
         }

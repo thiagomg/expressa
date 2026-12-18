@@ -182,6 +182,7 @@ pub fn mostrar(parent: &impl IsA<gtk::Window>) {
                     "esconder os painéis ou restaurar a disposição anterior",
                 ),
                 ("Shift+F8", "mostrar ou esconder a linha de argumentos"),
+                ("Ctrl+,", "preferências"),
                 ("Ctrl+= · Ctrl+- · Ctrl+0", "letra maior · menor · normal"),
                 ("Ctrl+?", "esta lista"),
             ],

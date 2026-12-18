@@ -1011,7 +1011,7 @@ pub(crate) fn go_to_definition(ui: &UiRc, doc: &Rc<Doc>, at: &gtk::TextIter) {
 pub(crate) fn zoom(ui: &UiRc, step: i32) {
     let mut u = ui.borrow_mut();
     u.prefs.zoom(step);
-    u.font_css.set_size(u.prefs.font_size);
+    u.font_css.apply(&u.prefs);
     u.prefs.save();
     let size = u.prefs.font_size;
     drop(u);
