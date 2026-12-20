@@ -71,8 +71,13 @@ fn try_main() -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(feature = "terminal")]
         return Ok(());
     }
+    if matches!(args[0].as_str(), "--version" | "-V") {
+        println!("expressa {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     if args[0] == "--help" || args[0] == "-h" {
         eprintln!("Uso:");
+        eprintln!("  expressa --version, -V           mostra a versão");
         #[cfg(feature = "terminal")]
         eprintln!("  expressa                         REPL");
         eprintln!("  expressa <arquivo.lep|arquivo.lepc> [args…]");

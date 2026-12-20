@@ -968,13 +968,14 @@ pub(crate) fn refresh_title(ui: &UiRc) {
     let doc = current_doc(ui);
     let Ok(u) = ui.try_borrow() else { return };
     let projeto = nome_do_projeto(&u);
+    let app_title = crate::APP_TITLE;
     let title = match &doc {
         Some(doc) => {
             let star = if doc.is_dirty() { "● " } else { "" };
-            format!("{star}{} — {projeto} — Expressa Aula", doc.name())
+            format!("{star}{} — {projeto} — {app_title}", doc.name())
         }
-        None if projeto.is_empty() => "Expressa Aula".to_string(),
-        None => format!("{projeto} — Expressa Aula"),
+        None if projeto.is_empty() => app_title.to_string(),
+        None => format!("{projeto} — {app_title}"),
     };
     u.window.set_title(Some(&title));
     set_action_enabled(&u.window, "sincronizacao", u.files.is_remote());

@@ -87,7 +87,19 @@ use execution_state::{Event as ExecutionEvent, ExecutionState};
 use prefs::{FontCss, Prefs, ThemeCss, expand_tilde, path_for_display};
 use store::Files;
 
+const APP_TITLE: &str = concat!("Expressa Aula ", env!("CARGO_PKG_VERSION"));
+
 fn main() {
+    if matches!(
+        std::env::args_os()
+            .nth(1)
+            .as_deref()
+            .and_then(std::ffi::OsStr::to_str),
+        Some("--version" | "-V")
+    ) {
+        println!("expressa-aula {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     prepare_runtime_prefix();
     prefer_software_renderer_on_old_cpus();
     rpc::install_signal_handlers();
@@ -282,7 +294,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
 
     let win = ApplicationWindow::builder()
         .application(app)
-        .title("Expressa Aula")
+        .title(APP_TITLE)
         .default_width(1400)
         .default_height(900)
         .build();

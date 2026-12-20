@@ -157,7 +157,8 @@ pub fn run_repl() -> io::Result<()> {
 
 pub fn run_repl_com(options: ExecutionOptions) -> io::Result<()> {
     println!(
-        "Expressa. Use modulos(), funcoes() ou ajuda(\"escreva\"). Digite 'sair' para encerrar."
+        "Expressa {}. Use modulos(), funcoes() ou ajuda(\"escreva\"). Digite 'sair' para encerrar.",
+        env!("CARGO_PKG_VERSION")
     );
     if io::stdin().is_terminal()
         && let Ok(mut rl) = DefaultEditor::new()

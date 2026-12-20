@@ -235,3 +235,15 @@ fn explicit_file_imports_work_even_when_a_native_with_that_name_is_omitted() {
         assert!(err.message.contains("indisponível neste build"));
     }
 }
+
+#[test]
+fn cli_reports_package_version() {
+    for flag in ["--version", "-V"] {
+        let output = cli().arg(flag).output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(
+            output.stdout,
+            concat!("expressa ", env!("CARGO_PKG_VERSION"), "\n").as_bytes()
+        );
+    }
+}
