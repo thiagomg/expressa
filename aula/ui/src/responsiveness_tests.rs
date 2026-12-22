@@ -1,42 +1,10 @@
 //! Interaction regressions use controllable workers, not timing assumptions
 //! about how fast a local disk/network happens to respond.
+use crate::gtk_test::{dispose, spin_until, ui};
 use crate::*;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-fn spin_until(ready: impl Fn() -> bool) {
-    let end = Instant::now() + Duration::from_secs(10);
-    while !ready() {
-        assert!(
-            Instant::now() < end,
-            "background UI operation did not finish"
-        );
-        glib::MainContext::default().iteration(false);
-        std::thread::sleep(Duration::from_millis(1));
-    }
-}
-fn ui() -> (UiRc, tempfile::TempDir, Application) {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    let app = Application::builder()
-        .application_id(format!("dev.expressa.aula.tests.responsiveness.t{id}"))
-        .flags(gio::ApplicationFlags::NON_UNIQUE)
-        .build();
-    app.register(None::<&gio::Cancellable>).unwrap();
-    let ui = build_ui_state(&app, false);
-    let dir = tempfile::tempdir().unwrap();
-    ui.borrow_mut().files = Files::Local(dir.path().to_path_buf());
-    ui.borrow_mut().project = "local".into();
-    (ui, dir, app)
-}
-fn dispose(ui: &UiRc) {
-    let u = ui.borrow();
-    u.closing.set(true);
-    u.execucao.operations.cancel_all();
-    sessao::stop_copies(ui);
-    u.repl.encerrar();
-    u.window.destroy();
-}
 fn gate() -> (
     Arc<AtomicBool>,
     std::sync::mpsc::Sender<()>,

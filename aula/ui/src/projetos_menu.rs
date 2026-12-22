@@ -198,3 +198,7 @@ mod tests {
         assert_eq!(labels(&projects), ["✓ new"]);
     }
 }
+
+#[cfg(test)]
+#[path = "menu_contract_tests.rs"]
+mod menu_contract_tests;

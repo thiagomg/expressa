@@ -141,27 +141,7 @@ fn f5_resumes_the_paused_run_from_the_read_only_source() {
         let source = ui.borrow().execucao.execution_sources.clone();
         fixture.doc.buffer.set_text("escreva(2)\n");
         let window = ui.borrow().window.clone();
-        let controllers = window.observe_controllers();
-        let shortcut = (0..controllers.n_items())
-            .filter_map(|i| {
-                controllers
-                    .item(i)?
-                    .downcast::<gtk::ShortcutController>()
-                    .ok()
-            })
-            .filter(|c| c.propagation_phase() == gtk::PropagationPhase::Capture)
-            .flat_map(|c| {
-                (0..c.n_items())
-                    .filter_map(|i| c.item(i)?.downcast::<gtk::Shortcut>().ok())
-                    .collect::<Vec<_>>()
-            })
-            .find(|s| s.trigger().is_some_and(|t| t.to_str() == "F5"))
-            .expect("F5 must be registered in capture phase");
-        assert!(shortcut.action().unwrap().activate(
-            gtk::ShortcutActionFlags::empty(),
-            &window,
-            None,
-        ));
+        gtk_test::activate_shortcut(&window, "F5", gtk::PropagationPhase::Capture);
         assert_eq!(fixture.commands.try_recv().unwrap(), "continuar");
         assert!(ui.borrow().execucao.run.as_ref().unwrap().paused.is_none());
         assert!(Arc::ptr_eq(
