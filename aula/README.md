@@ -10,6 +10,25 @@ IDE integrada para ser usada por alunos
 | `expressa-aula-server` | Repositório de arquivos: diretórios dos estudantes e local |
 | `expressa-aula` (`aula/ui`) | editor de texto: lista, Executar (F5) / Depurar (F6) no próprio processo |
 
+## Editar a barra de menus
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache. O projeto usa GTK 4.10, a versão mínima do Aula, e referencia [menus.ui](ui/res/ui/menus.ui) por caminho relativo. O fluxo abaixo foi validado com o Cambalache 1.0.3.
+
+1. Na árvore de `menus.ui`, expanda o menu `principal` e escolha um submenu. Para experimentar, abra Ajuda e selecione Tutoriais.
+2. Edite a propriedade `label`. O sublinhado marca o mnemônico. Para mudar a ordem, arraste o item entre os filhos do mesmo submenu. Preserve `action` se o comando continuar o mesmo.
+3. Salve o projeto com Ctrl+S. Confira as alterações em `menus.ui` e `aula.cmb` e versione ambos quando modificados. O Cambalache 1.0.3 grava no projeto o SHA-256 do XML.
+4. Na raiz do repositório, rode `cargo run -p expressa-aula --locked` e confira o menu na janela. O [carregador](ui/src/shell.rs) incorpora o XML com `include_str!`, por isso é preciso recompilar depois de salvar. O Cambalache é opcional para compilar e executar.
+
+Mantenha os IDs `principal` e `remoto`. O submenu Remoto recebe os projetos em tempo de execução. Os atributos `target` selecionam o tema e `accel` indica o atalho exibido. Os comandos e atalhos efetivos ficam em Rust.
+
+Para conferir o menu em uma tela virtual no Linux, execute na raiz do repositório.
+
+```sh
+xvfb-run -a -s '-screen 0 1920x1080x24' env GDK_BACKEND=x11 GSK_RENDERER=cairo cargo test -p expressa-aula --locked menu -- --test-threads=1
+```
+
+Os [testes do menu](ui/src/menu_contract_tests.rs) conferem também os rótulos e a ordem. Se a edição for experimental, restaure os valores originais e salve de novo antes de rodar os testes. Para uma mudança intencional, revise as expectativas junto com o XML.
+
 ## Layout no disco
 
 ```text

@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<!DOCTYPE cambalache-project SYSTEM "cambalache-project.dtd">
+<!-- Created with Cambalache 1.0.3 -->
+<cambalache-project version="1.0.0" target_tk="gtk-4.0">
+  <ui filename="menus.ui" sha256="f34ecb6a9160c8fb50191632cfcf95252da8d9a91adb0ef77904c0efc3f654a4"/>
+</cambalache-project>

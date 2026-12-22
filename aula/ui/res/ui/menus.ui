@@ -1,32 +1,36 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Created with Cambalache 1.0.3 -->
 <interface>
+  <!-- interface-name menus.ui -->
+  <requires lib="gio" version="2.0"/>
+  <requires lib="gtk" version="4.10"/>
   <menu id="principal">
     <submenu>
       <attribute name="label">_Arquivo</attribute>
       <item>
-        <attribute name="label">_Novo</attribute>
         <attribute name="action">win.novo</attribute>
+        <attribute name="label">_Novo</attribute>
         <attribute name="accel">&lt;Primary&gt;n</attribute>
       </item>
       <item>
-        <attribute name="label">_Salvar</attribute>
         <attribute name="action">win.salvar</attribute>
+        <attribute name="label">_Salvar</attribute>
         <attribute name="accel">&lt;Primary&gt;s</attribute>
       </item>
       <item>
-        <attribute name="label">_Fechar aba</attribute>
         <attribute name="action">win.fechar-aba</attribute>
+        <attribute name="label">_Fechar aba</attribute>
         <attribute name="accel">&lt;Primary&gt;w</attribute>
       </item>
       <submenu>
         <attribute name="label">Local</attribute>
         <item>
-          <attribute name="label">Abrir projeto…</attribute>
           <attribute name="action">win.pasta</attribute>
+          <attribute name="label">Abrir projeto…</attribute>
         </item>
         <item>
-          <attribute name="label">Projetos recentes</attribute>
           <attribute name="action">win.recentes</attribute>
+          <attribute name="label">Projetos recentes</attribute>
         </item>
       </submenu>
       <submenu id="remoto">
@@ -34,8 +38,8 @@
       </submenu>
       <section>
         <item>
-          <attribute name="label">Sa_ir</attribute>
           <attribute name="action">win.encerrar</attribute>
+          <attribute name="label">Sa_ir</attribute>
           <attribute name="accel">&lt;Primary&gt;q</attribute>
         </item>
       </section>
@@ -43,157 +47,157 @@
     <submenu>
       <attribute name="label">_Executar</attribute>
       <item>
-        <attribute name="label">_Executar</attribute>
         <attribute name="action">win.executar</attribute>
+        <attribute name="label">_Executar</attribute>
         <attribute name="accel">F5</attribute>
       </item>
       <item>
-        <attribute name="label">_Depurar</attribute>
         <attribute name="action">win.depurar</attribute>
+        <attribute name="label">_Depurar</attribute>
         <attribute name="accel">F6</attribute>
       </item>
       <item>
-        <attribute name="label">_Parar</attribute>
         <attribute name="action">win.parar</attribute>
+        <attribute name="label">_Parar</attribute>
       </item>
     </submenu>
     <submenu>
       <attribute name="label">_Depurar</attribute>
       <item>
-        <attribute name="label">_Continuar</attribute>
         <attribute name="action">win.continuar</attribute>
+        <attribute name="label">_Continuar</attribute>
         <attribute name="accel">F5</attribute>
       </item>
       <item>
-        <attribute name="label">_Próximo</attribute>
         <attribute name="action">win.proximo</attribute>
+        <attribute name="label">_Próximo</attribute>
         <attribute name="accel">F10</attribute>
       </item>
       <item>
-        <attribute name="label">E_ntrar</attribute>
         <attribute name="action">win.entrar</attribute>
+        <attribute name="label">E_ntrar</attribute>
         <attribute name="accel">F11</attribute>
       </item>
       <item>
-        <attribute name="label">Sair da _função</attribute>
         <attribute name="action">win.sair</attribute>
+        <attribute name="label">Sair da _função</attribute>
         <attribute name="accel">&lt;Shift&gt;F11</attribute>
       </item>
       <item>
-        <attribute name="label">Pon_to de parada</attribute>
         <attribute name="action">win.ponto</attribute>
+        <attribute name="label">Pon_to de parada</attribute>
         <attribute name="accel">F9</attribute>
       </item>
     </submenu>
     <submenu>
       <attribute name="label">_Ver</attribute>
       <item>
-        <attribute name="label">_Arquivos</attribute>
         <attribute name="action">win.mostrar-arquivos</attribute>
+        <attribute name="label">_Arquivos</attribute>
         <attribute name="accel">F7</attribute>
       </item>
       <item>
-        <attribute name="label">Painel _depurar</attribute>
         <attribute name="action">win.mostrar-painel</attribute>
+        <attribute name="label">Painel _depurar</attribute>
         <attribute name="accel">F8</attribute>
       </item>
       <item>
-        <attribute name="label">Painel _inferior</attribute>
         <attribute name="action">win.mostrar-inferior</attribute>
+        <attribute name="label">Painel _inferior</attribute>
         <attribute name="accel">&lt;Primary&gt;j</attribute>
       </item>
       <item>
-        <attribute name="label">Ar_gumentos</attribute>
         <attribute name="action">win.mostrar-argumentos</attribute>
+        <attribute name="label">Ar_gumentos</attribute>
         <attribute name="accel">&lt;Shift&gt;F8</attribute>
       </item>
       <item>
-        <attribute name="label">Esconder/restaurar painéis</attribute>
         <attribute name="action">win.alternar-paineis</attribute>
+        <attribute name="label">Esconder/restaurar painéis</attribute>
         <attribute name="accel">&lt;Primary&gt;&lt;Shift&gt;F12</attribute>
       </item>
       <item>
-        <attribute name="label">_Buscar</attribute>
         <attribute name="action">win.buscar</attribute>
+        <attribute name="label">_Buscar</attribute>
         <attribute name="accel">&lt;Primary&gt;f</attribute>
       </item>
       <item>
-        <attribute name="label">Buscar no pro_jeto</attribute>
         <attribute name="action">win.buscar-projeto</attribute>
+        <attribute name="label">Buscar no pro_jeto</attribute>
         <attribute name="accel">&lt;Primary&gt;&lt;Shift&gt;f</attribute>
       </item>
       <item>
-        <attribute name="label">_REPL</attribute>
         <attribute name="action">win.repl</attribute>
+        <attribute name="label">_REPL</attribute>
       </item>
       <item>
-        <attribute name="label">Ver código executado</attribute>
         <attribute name="action">win.ver-fonte-executada</attribute>
+        <attribute name="label">Ver código executado</attribute>
       </item>
       <item>
-        <attribute name="label">Abrir arquivo do _projeto…</attribute>
         <attribute name="action">win.abrir-rapido</attribute>
+        <attribute name="label">Abrir arquivo do _projeto…</attribute>
         <attribute name="accel">&lt;Primary&gt;p</attribute>
       </item>
       <item>
-        <attribute name="label">_Funções do arquivo…</attribute>
         <attribute name="action">win.funcoes</attribute>
+        <attribute name="label">_Funções do arquivo…</attribute>
         <attribute name="accel">&lt;Primary&gt;&lt;Shift&gt;o</attribute>
       </item>
       <item>
-        <attribute name="label">_Ir para linha</attribute>
         <attribute name="action">win.ir-linha</attribute>
+        <attribute name="label">_Ir para linha</attribute>
         <attribute name="accel">&lt;Primary&gt;g</attribute>
       </item>
       <section>
         <item>
-          <attribute name="label">Letra _maior</attribute>
           <attribute name="action">win.letra-maior</attribute>
+          <attribute name="label">Letra _maior</attribute>
           <attribute name="accel">&lt;Primary&gt;equal</attribute>
         </item>
         <item>
-          <attribute name="label">Letra m_enor</attribute>
           <attribute name="action">win.letra-menor</attribute>
+          <attribute name="label">Letra m_enor</attribute>
           <attribute name="accel">&lt;Primary&gt;minus</attribute>
         </item>
         <item>
-          <attribute name="label">_Tamanho normal</attribute>
           <attribute name="action">win.letra-normal</attribute>
+          <attribute name="label">_Tamanho normal</attribute>
           <attribute name="accel">&lt;Primary&gt;0</attribute>
         </item>
         <section>
           <item>
-            <attribute name="label">_Claro</attribute>
             <attribute name="action">win.tema</attribute>
+            <attribute name="label">_Claro</attribute>
             <attribute name="target">claro</attribute>
           </item>
           <item>
-            <attribute name="label">E_scuro</attribute>
             <attribute name="action">win.tema</attribute>
+            <attribute name="label">E_scuro</attribute>
             <attribute name="target">escuro</attribute>
           </item>
         </section>
       </section>
       <item>
-        <attribute name="label">_Preferências…</attribute>
         <attribute name="action">win.preferencias</attribute>
+        <attribute name="label">_Preferências…</attribute>
         <attribute name="accel">&lt;Primary&gt;comma</attribute>
       </item>
     </submenu>
     <submenu>
       <attribute name="label">A_juda</attribute>
       <item>
-        <attribute name="label">_Tutoriais</attribute>
         <attribute name="action">win.tutoriais</attribute>
+        <attribute name="label">_Tutoriais</attribute>
       </item>
       <item>
-        <attribute name="label">_Funções nativas</attribute>
         <attribute name="action">win.ajuda</attribute>
+        <attribute name="label">_Funções nativas</attribute>
         <attribute name="accel">F1</attribute>
       </item>
       <item>
-        <attribute name="label">_Atalhos do teclado</attribute>
         <attribute name="action">win.atalhos</attribute>
+        <attribute name="label">_Atalhos do teclado</attribute>
         <attribute name="accel">&lt;Primary&gt;question</attribute>
       </item>
     </submenu>
