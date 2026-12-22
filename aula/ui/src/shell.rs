@@ -73,23 +73,6 @@ pub(crate) fn add_shortcut(
     });
 }
 
-pub(crate) fn menu_item(label: &str, action: &str, accel: Option<&str>) -> gio::MenuItem {
-    let item = gio::MenuItem::new(Some(label), Some(action));
-    if let Some(accel) = accel {
-        item.set_attribute_value(
-            "accel",
-            Some(&atalhos::acelerador(accel).as_ref().to_variant()),
-        );
-    }
-    item
-}
-
-pub(crate) fn menu_radio(label: &str, action: &str, target: &str) -> gio::MenuItem {
-    let item = gio::MenuItem::new(Some(label), None);
-    item.set_action_and_target_value(Some(action), Some(&target.to_variant()));
-    item
-}
-
 pub(crate) fn add_win_action(
     win: &ApplicationWindow,
     ui: &UiRc,
@@ -237,7 +220,51 @@ pub(crate) fn set_local_project_path(ui: &UiRc, path: &std::path::Path) {
     set_project_path(ui, &path_for_display(path), Some(&full));
 }
 
+/// Both handles come from the same tree. Project refreshes edit the submenu
+/// in place after the builder has been dropped.
+pub(crate) fn load_menubar() -> (gio::Menu, gio::Menu) {
+    let builder = gtk::Builder::new();
+    builder
+        .add_from_string(include_str!("../res/ui/menus.ui"))
+        .expect("menus.ui: erro ao carregar o menu principal");
+    let menu = |id: &str| {
+        builder
+            .object::<gio::Menu>(id)
+            .unwrap_or_else(|| panic!("menus.ui: menu ausente ou inválido: {id}"))
+    };
+    let principal = menu("principal");
+    let remoto = menu("remoto");
+    localize_menu_accels(&principal);
+    (principal, remoto)
+}
+
+// Only the displayed accelerators need adapting. Shortcut controllers still
+// own keyboard dispatch, including the two meanings of F5.
+fn localize_menu_accels(menu: &gio::Menu) {
+    for i in 0..menu.n_items() {
+        for link in ["section", "submenu"] {
+            if let Some(child) = menu.item_link(i, link) {
+                localize_menu_accels(
+                    child
+                        .downcast_ref::<gio::Menu>()
+                        .expect("menus.ui: menu inválido"),
+                );
+            }
+        }
+        if let Some(key) = menu.item_attribute_value(i, "accel", None)
+            && let Some(key) = key.str()
+            && let std::borrow::Cow::Owned(local) = atalhos::acelerador(key)
+        {
+            let item = gio::MenuItem::from_model(menu, i);
+            item.set_attribute_value("accel", Some(&local.to_variant()));
+            menu.remove(i);
+            menu.insert_item(i, &item);
+        }
+    }
+}
+
 pub(crate) fn install_menubar(
+    model: &gio::Menu,
     win: &ApplicationWindow,
     ui: &UiRc,
     file_scroll: &ScrolledWindow,
@@ -341,129 +368,9 @@ pub(crate) fn install_menubar(
         win.add_action(&action);
     }
 
-    let arquivo = gio::Menu::new();
-    arquivo.append_item(&menu_item("_Novo", "win.novo", Some("<Primary>n")));
-    arquivo.append_item(&menu_item("_Salvar", "win.salvar", Some("<Primary>s")));
-    arquivo.append_item(&menu_item(
-        "_Fechar aba",
-        "win.fechar-aba",
-        Some("<Primary>w"),
-    ));
-    projetos_menu::install(ui, &arquivo);
-    let sair = gio::Menu::new();
-    sair.append_item(&menu_item("Sa_ir", "win.encerrar", Some("<Primary>q")));
-    arquivo.append_section(None, &sair);
-
-    let exec = gio::Menu::new();
-    exec.append_item(&menu_item("_Executar", "win.executar", Some("F5")));
-    exec.append_item(&menu_item("_Depurar", "win.depurar", Some("F6")));
-    exec.append_item(&menu_item("_Parar", "win.parar", None));
-
-    let debug = gio::Menu::new();
-    debug.append_item(&menu_item("_Continuar", "win.continuar", Some("F5")));
-    debug.append_item(&menu_item("_Próximo", "win.proximo", Some("F10")));
-    debug.append_item(&menu_item("E_ntrar", "win.entrar", Some("F11")));
-    debug.append_item(&menu_item(
-        "Sair da _função",
-        "win.sair",
-        Some("<Shift>F11"),
-    ));
-    debug.append_item(&menu_item("Pon_to de parada", "win.ponto", Some("F9")));
-
-    let ver = gio::Menu::new();
-    ver.append_item(&menu_item("_Arquivos", "win.mostrar-arquivos", Some("F7")));
-    ver.append_item(&menu_item(
-        "Painel _depurar",
-        "win.mostrar-painel",
-        Some("F8"),
-    ));
-    ver.append_item(&menu_item(
-        "Painel _inferior",
-        "win.mostrar-inferior",
-        Some("<Primary>j"),
-    ));
-    ver.append_item(&menu_item(
-        "Ar_gumentos",
-        "win.mostrar-argumentos",
-        Some("<Shift>F8"),
-    ));
-    ver.append_item(&menu_item(
-        "Esconder/restaurar painéis",
-        "win.alternar-paineis",
-        Some("<Primary><Shift>F12"),
-    ));
-    ver.append_item(&menu_item("_Buscar", "win.buscar", Some("<Primary>f")));
-    ver.append_item(&menu_item(
-        "Buscar no pro_jeto",
-        "win.buscar-projeto",
-        Some("<Primary><Shift>f"),
-    ));
-    ver.append_item(&menu_item("_REPL", "win.repl", None));
-    ver.append_item(&menu_item(
-        "Ver código executado",
-        "win.ver-fonte-executada",
-        None,
-    ));
-    ver.append_item(&menu_item(
-        "Abrir arquivo do _projeto…",
-        "win.abrir-rapido",
-        Some("<Primary>p"),
-    ));
-    ver.append_item(&menu_item(
-        "_Funções do arquivo…",
-        "win.funcoes",
-        Some("<Primary><Shift>o"),
-    ));
-    ver.append_item(&menu_item(
-        "_Ir para linha",
-        "win.ir-linha",
-        Some("<Primary>g"),
-    ));
-    let aparencia = gio::Menu::new();
-    aparencia.append_item(&menu_item(
-        "Letra _maior",
-        "win.letra-maior",
-        Some("<Primary>equal"),
-    ));
-    aparencia.append_item(&menu_item(
-        "Letra m_enor",
-        "win.letra-menor",
-        Some("<Primary>minus"),
-    ));
-    aparencia.append_item(&menu_item(
-        "_Tamanho normal",
-        "win.letra-normal",
-        Some("<Primary>0"),
-    ));
-    let tema = gio::Menu::new();
-    tema.append_item(&menu_radio("_Claro", "win.tema", "claro"));
-    tema.append_item(&menu_radio("E_scuro", "win.tema", "escuro"));
-    aparencia.append_section(None, &tema);
-    ver.append_section(None, &aparencia);
-    ver.append_item(&menu_item(
-        "_Preferências…",
-        "win.preferencias",
-        Some("<Primary>comma"),
-    ));
-
-    let ajuda = gio::Menu::new();
-    ajuda.append_item(&menu_item("_Tutoriais", "win.tutoriais", None));
-    ajuda.append_item(&menu_item("_Funções nativas", "win.ajuda", Some("F1")));
-    ajuda.append_item(&menu_item(
-        "_Atalhos do teclado",
-        "win.atalhos",
-        Some("<Primary>question"),
-    ));
-
-    let model = gio::Menu::new();
-    model.append_submenu(Some("_Arquivo"), &arquivo);
-    model.append_submenu(Some("_Executar"), &exec);
-    model.append_submenu(Some("_Depurar"), &debug);
-    model.append_submenu(Some("_Ver"), &ver);
-    model.append_submenu(Some("A_juda"), &ajuda);
-
+    projetos_menu::install(ui);
     if let Some(app) = win.application() {
-        app.set_menubar(Some(&model));
+        app.set_menubar(Some(model));
     }
     win.set_show_menubar(true);
     menu_teclado::install(win);

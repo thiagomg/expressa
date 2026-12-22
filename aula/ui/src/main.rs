@@ -300,6 +300,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         .build();
     win.add_css_class("aula-window");
 
+    let (menubar, remote_menu) = load_menubar();
     let ui: UiRc = Rc::new(RefCell::new(Ui {
         depuracao: Depuracao {
             watches: Vec::new(),
@@ -328,7 +329,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         next_file_operation: 0,
         navigation_epoch: 0,
         listing_epoch: 0,
-        remote_menu: gio::Menu::new(),
+        remote_menu,
         projects_menu: gio::Menu::new(),
         files: Files::None,
         project: String::new(),
@@ -524,7 +525,15 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     status_row.append(&ui.borrow().diag_label);
     status_row.append(&ui.borrow().project_path);
 
-    install_menubar(&win, &ui, &file_scroll, &debug_panel, &args_row, &bottom);
+    install_menubar(
+        &menubar,
+        &win,
+        &ui,
+        &file_scroll,
+        &debug_panel,
+        &args_row,
+        &bottom,
+    );
     root.append(&args_row);
     root.append(&ui.borrow().depuracao.barra_exec.caixa);
     root.append(&ui.borrow().search_revealer);
