@@ -6,40 +6,31 @@ use crate::{
 use gtk::glib;
 use sourceview5::prelude::*;
 
-fn row(label: &str, control: &impl IsA<gtk::Widget>) -> gtk::Box {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
-    let title = gtk::Label::with_mnemonic(label);
-    title.set_mnemonic_widget(Some(control));
-    title.set_hexpand(true);
-    title.set_xalign(0.0);
-    row.append(&title);
-    row.append(control);
-    row
-}
-
 pub(crate) fn mostrar(ui: &UiRc) {
-    let u = ui.borrow();
-    let window = gtk::Window::builder()
-        .title("Preferências")
-        .transient_for(&u.window)
-        .destroy_with_parent(true)
-        .modal(true)
-        .default_width(460)
-        .build();
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    content.set_margin_top(20);
-    content.set_margin_bottom(20);
-    content.set_margin_start(20);
-    content.set_margin_end(20);
-    window.set_child(Some(&content));
+    let builder = gtk::Builder::new();
+    builder
+        .add_from_string(include_str!("../res/ui/preferencias.ui"))
+        .expect("preferencias.ui: erro ao carregar a janela");
+    let window: gtk::Window = builder.object("janela").expect("janela: GtkWindow");
+    let dark: gtk::Switch = builder
+        .object("tema_escuro")
+        .expect("tema_escuro: GtkSwitch");
+    let family: gtk::DropDown = builder.object("fonte").expect("fonte: GtkDropDown");
+    let size: gtk::SpinButton = builder.object("tamanho").expect("tamanho: GtkSpinButton");
+    let scroll: gtk::ScrolledWindow = builder.object("previa").expect("previa: GtkScrolledWindow");
+    let reset: gtk::Button = builder.object("restaurar").expect("restaurar: GtkButton");
+    let close: gtk::Button = builder.object("fechar").expect("fechar: GtkButton");
 
-    let dark = gtk::Switch::builder().active(u.prefs.dark).build();
-    content.append(&row("_Tema escuro", &dark));
-    content.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    let heading = gtk::Label::new(Some("Editor e console"));
-    heading.set_xalign(0.0);
-    heading.add_css_class("heading");
-    content.append(&heading);
+    let u = ui.borrow();
+    window.set_transient_for(Some(&u.window));
+    // Initialize before connecting the handlers that save preferences.
+    u.window
+        .lookup_action("tema")
+        .expect("win.tema")
+        .bind_property("state", &dark, "active")
+        .transform_to(|_, state: glib::Variant| Some(state.str() == Some("escuro")))
+        .sync_create()
+        .build();
 
     let mut names: Vec<_> = window
         .pango_context()
@@ -60,13 +51,11 @@ pub(crate) fn mostrar(ui: &UiRc) {
         labels.push("Fonte indisponível");
         labels.len() as u32 - 1
     };
-    let family = gtk::DropDown::from_strings(&labels);
-    family.set_enable_search(true);
+    family.set_model(Some(&gtk::StringList::new(&labels)));
     family.set_selected(selected);
-    content.append(&row("_Fonte", &family));
-    let size = gtk::SpinButton::with_range(MIN_FONT.into(), MAX_FONT.into(), 1.0);
+    size.set_range(MIN_FONT.into(), MAX_FONT.into());
+    size.set_increments(1.0, 10.0);
     size.set_value(u.prefs.font_size.into());
-    content.append(&row("T_amanho (pt)", &size));
 
     let buffer = sourceview5::Buffer::new(None::<&gtk::TextTagTable>);
     buffer.set_language(u.languages.language("expressa").as_ref());
@@ -79,24 +68,9 @@ pub(crate) fn mostrar(ui: &UiRc) {
     preview.add_css_class("aula-code");
     preview.set_left_margin(10);
     preview.set_top_margin(8);
-    content.append(
-        &gtk::ScrolledWindow::builder()
-            .has_frame(true)
-            .min_content_height(132)
-            .vexpand(true)
-            .child(&preview)
-            .build(),
-    );
+    scroll.set_child(Some(&preview));
     drop(u);
 
-    let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let reset = gtk::Button::with_label("Restaurar fonte e tamanho");
-    let close = gtk::Button::with_label("Fechar");
-    close.set_hexpand(true);
-    close.set_halign(gtk::Align::End);
-    actions.append(&reset);
-    actions.append(&close);
-    content.append(&actions);
     close.connect_clicked(glib::clone!(
         #[weak]
         window,
@@ -105,7 +79,7 @@ pub(crate) fn mostrar(ui: &UiRc) {
 
     names.insert(0, String::new());
     family.connect_selected_notify(glib::clone!(
-        #[strong]
+        #[weak]
         ui,
         move |dropdown| {
             let Some(name) = names.get(dropdown.selected() as usize) else {
@@ -118,7 +92,7 @@ pub(crate) fn mostrar(ui: &UiRc) {
         }
     ));
     size.connect_value_changed(glib::clone!(
-        #[strong]
+        #[weak]
         ui,
         move |spin| {
             let mut u = ui.borrow_mut();
@@ -128,7 +102,7 @@ pub(crate) fn mostrar(ui: &UiRc) {
         }
     ));
     dark.connect_active_notify(glib::clone!(
-        #[strong]
+        #[weak]
         ui,
         move |switch| {
             crate::set_dark(&ui, switch.is_active());

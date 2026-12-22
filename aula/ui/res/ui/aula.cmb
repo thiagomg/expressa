@@ -5,4 +5,5 @@
   <ui filename="menus.ui" sha256="f34ecb6a9160c8fb50191632cfcf95252da8d9a91adb0ef77904c0efc3f654a4"/>
   <ui filename="ir-para-linha.ui" sha256="a9aa60c2bb27ff141ebdc50c8914dff2064324345ad02bb42cdefb78f361993f"/>
   <ui filename="perguntar-linha.ui" sha256="5a1c225780d33f7094fcf34fb9d4842b59fb5cbc3b3bee89b7a19606020d6f72"/>
+  <ui filename="preferencias.ui" sha256="67a6c9de2bc4ab186ab382466aa979efa8752702dcf53ccd48153a4b2ad11caa"/>
 </cambalache-project>

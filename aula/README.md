@@ -35,6 +35,12 @@ No mesmo [projeto do Cambalache](ui/res/ui/aula.cmb), abra [ir-para-linha.ui](ui
 
 Preserve os IDs `janela`, `entrada` e `confirmar` nas duas telas. O pedido de nome usa também `cancelar` e `pergunta`. O título e o texto da pergunta são definidos pelo Aula ao abrir a janela. Salve o XML e o projeto juntos. Para conferir os diálogos, execute `cargo test -p expressa-aula --locked dialogos_tests` em uma sessão gráfica.
 
+## Editar Preferências
+
+Abra [preferencias.ui](ui/res/ui/preferencias.ui) no projeto [aula.cmb](ui/res/ui/aula.cmb). O contêiner `previa` aparece vazio no Cambalache. O Aula cria a prévia do GtkSourceView ao abrir a janela e preenche a lista de fontes monoespaçadas disponíveis no computador.
+
+Preserve os IDs `janela`, `tema_escuro`, `fonte`, `tamanho`, `previa`, `restaurar` e `fechar`, assim como os vínculos dos rótulos com os controles. Para testar o comportamento em uma sessão gráfica, execute `cargo test -p expressa-aula --locked dialogos_tests::preferencias`.
+
 ## Layout no disco
 
 ```text
