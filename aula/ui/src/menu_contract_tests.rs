@@ -206,29 +206,7 @@ fn installed_actions_follow_theme_panels_and_debugger() {
 
 #[test]
 fn installed_shortcuts_save_run_debug_step_and_resume() {
-    // F5/F6 use GLib's process-wide data directory for the execution journal.
-    // Select a fresh one before GTK starts, without mutating the test runner's environment.
-    if std::env::var_os("AULA_TEST_ISOLATED_MENU").is_none() {
-        let data = tempfile::tempdir().unwrap();
-        let result = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                std::thread::current().name().unwrap(),
-                "--nocapture",
-            ])
-            .env("AULA_TEST_ISOLATED_MENU", "1")
-            .env("XDG_DATA_HOME", data.path())
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&result.stdout);
-        assert!(
-            result.status.success() && stdout.contains("1 passed"),
-            "{stdout}\n{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-        return;
-    }
-    gtk_test::run(|| {
+    gtk_test::run_isolated(|| {
         use gtk::PropagationPhase::{Bubble, Capture};
         let (ui, dir, _app) = ui();
         let win = ui.borrow().window.clone();

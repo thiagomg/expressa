@@ -1,31 +1,6 @@
 //! Exercise the actual dialogs, including GTK's nested loop for text prompts.
-use crate::gtk_test::{activate_shortcut, dispose, spin_until, ui};
+use crate::gtk_test::{activate_shortcut, child, control, dialog_for, dispose, spin_until, ui};
 use crate::*;
-
-fn dialog_for(parent: &ApplicationWindow) -> gtk::Window {
-    gtk::Window::list_toplevels()
-        .into_iter()
-        .filter_map(|w| w.downcast::<gtk::Window>().ok())
-        .find(|w| w.transient_for().as_ref() == Some(parent.upcast_ref()))
-        .expect("missing transient dialog")
-}
-
-fn child(window: &gtk::Window, id: &str) -> gtk::Widget {
-    fn find(widget: &gtk::Widget, id: &str) -> Option<gtk::Widget> {
-        if widget.buildable_id().as_deref() == Some(id) {
-            return Some(widget.clone());
-        }
-        let mut child = widget.first_child();
-        while let Some(w) = child {
-            if let Some(found) = find(&w, id) {
-                return Some(found);
-            }
-            child = w.next_sibling();
-        }
-        None
-    }
-    find(window.upcast_ref(), id).unwrap_or_else(|| panic!("missing {id}"))
-}
 
 fn focused_entry(dialog: &gtk::Window) -> Entry {
     assert!(dialog.is_modal());
@@ -144,12 +119,6 @@ fn text_prompt_keeps_input_on_accept_only_and_releases_the_window() {
         }
         dispose(&ui);
     });
-}
-
-fn control<T: IsA<gtk::Widget>>(dialog: &gtk::Window, id: &str) -> T {
-    child(dialog, id)
-        .downcast()
-        .unwrap_or_else(|_| panic!("wrong type for {id}"))
 }
 
 fn selected_font(family: &gtk::DropDown) -> String {

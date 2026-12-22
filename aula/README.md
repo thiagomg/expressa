@@ -41,6 +41,14 @@ Abra [preferencias.ui](ui/res/ui/preferencias.ui) no projeto [aula.cmb](ui/res/u
 
 Preserve os IDs `janela`, `tema_escuro`, `fonte`, `tamanho`, `previa`, `restaurar` e `fechar`, assim como os vínculos dos rótulos com os controles. Para testar o comportamento em uma sessão gráfica, execute `cargo test -p expressa-aula --locked dialogos_tests::preferencias`.
 
+## Editar a janela principal
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache e selecione [principal.ui](ui/res/ui/principal.ui) → `janela`. As barras de argumentos, busca, execução e status ficam no mesmo arquivo que os divisores e as abas. A busca começa recolhida e a barra de execução começa oculta.
+
+O [carregador](ui/src/app.rs) encontra os controles pelo ID. Ao renomear um controle, atualize também as referências em [main.rs](ui/src/main.rs) e os [testes da janela](ui/src/principal_tests.rs). Alguns espaços ficam vazios na prévia. Ao abrir a janela, o Aula encaixa a árvore de arquivos, os editores, o console, o REPL, os gráficos, a busca no projeto, a ajuda e o depurador.
+
+Nos divisores `GtkPaned`, mantenha os filhos nas propriedades `start-child` e `end-child`. Com elementos `<child>`, o GTK pode redefinir as opções de redimensionamento durante a montagem e deixar o editor com apenas um pixel de largura.
+
 ## Layout no disco
 
 ```text

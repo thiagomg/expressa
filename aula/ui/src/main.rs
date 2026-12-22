@@ -44,6 +44,8 @@ mod pendencias;
 mod pendencias_ui;
 mod prefs;
 mod preferencias;
+#[cfg(test)]
+mod principal_tests;
 mod projeto;
 mod projetos_menu;
 mod recuperacao;
@@ -75,8 +77,8 @@ use gtk::gio::{self, prelude::*};
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{
-    Application, ApplicationWindow, Box as GtkBox, Button, CellRendererText, Entry, Label,
-    Orientation, Paned, PolicyType, Revealer, ScrolledWindow, TreeStore, TreeView, TreeViewColumn,
+    Application, ApplicationWindow, Box as GtkBox, Button, CellRendererText, Entry, Label, Paned,
+    ScrolledWindow, TreeStore, TreeView, TreeViewColumn,
 };
 use sourceview5::prelude::*;
 use sourceview5::{SearchSettings, StyleSchemeManager};
@@ -205,25 +207,17 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     let font_css = FontCss::install();
     font_css.apply(&prefs);
 
-    let pasta_abs = expand_tilde(&prefs.pasta);
-    let pasta_shown = if prefs.pasta.is_empty() {
-        String::new()
-    } else {
-        path_for_display(&pasta_abs)
-    };
-    let project_path = Label::new(if pasta_shown.is_empty() {
-        None
-    } else {
-        Some(pasta_shown.as_str())
-    });
-    project_path.set_xalign(1.0);
-    project_path.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
-    project_path.set_max_width_chars(42);
-    project_path.set_selectable(true);
-    project_path.add_css_class("dim-label");
+    let layout = Principal::load();
+    let win: ApplicationWindow = layout.get("janela");
+    win.set_application(Some(app));
+    win.set_title(Some(APP_TITLE));
+    let project_path: Label = layout.get("caminho");
     if !prefs.pasta.is_empty() {
-        project_path.set_tooltip_text(Some(&pasta_abs.display().to_string()));
+        let path = expand_tilde(&prefs.pasta);
+        project_path.set_text(&path_for_display(&path));
+        project_path.set_tooltip_text(Some(&path.display().to_string()));
     }
+
     #[allow(deprecated)]
     let store = TreeStore::new(&[glib::Type::STRING, glib::Type::STRING, glib::Type::BOOL]);
     let tree = TreeView::with_model(&store);
@@ -246,16 +240,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     }
     let search_settings = SearchSettings::new();
     search_settings.set_wrap_around(true);
-    let search_entry = Entry::builder()
-        .placeholder_text("buscar")
-        .hexpand(true)
-        .build();
-    let replace_entry = Entry::builder()
-        .placeholder_text("substituir por")
-        .hexpand(true)
-        .build();
-    let search_revealer = Revealer::new();
-    search_revealer.set_reveal_child(false);
 
     #[allow(deprecated)]
     let vars_store = TreeStore::new(&[glib::Type::STRING, glib::Type::STRING, glib::Type::STRING]);
@@ -267,40 +251,10 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         .placeholder_text("nome da variável")
         .build();
 
-    let notebook = gtk::Notebook::new();
-    notebook.set_scrollable(true);
-    notebook.set_vexpand(true);
-    notebook.set_hexpand(true);
-
     let console = Rc::new(Console::new());
     let graficos = cartesiano::Painel::new();
     graficos.set_application(app);
     let telas_graf = janela_graf::Painel::new();
-    let args_entry = Entry::builder()
-        .placeholder_text("argumentos (ex.: Thiago --ajuda)")
-        .hexpand(true)
-        .build();
-    let barra_exec = make_run_bar();
-    let status = Label::new(Some("escolha uma pasta para o projeto"));
-    status.set_xalign(0.0);
-    status.set_hexpand(true);
-    status.add_css_class("dim-label");
-    let cursor_pos = Label::new(Some("1:1"));
-    cursor_pos.set_xalign(1.0);
-    cursor_pos.add_css_class("dim-label");
-    cursor_pos.set_width_chars(8);
-    let diag_label = Label::new(None);
-    diag_label.set_xalign(1.0);
-    diag_label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-    diag_label.set_max_width_chars(80);
-
-    let win = ApplicationWindow::builder()
-        .application(app)
-        .title(APP_TITLE)
-        .default_width(1400)
-        .default_height(900)
-        .build();
-    win.add_css_class("aula-window");
 
     let (menubar, remote_menu) = load_menubar();
     let ui: UiRc = Rc::new(RefCell::new(Ui {
@@ -310,16 +264,16 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
             stack_store,
             watch_store,
             watch_entry,
-            barra_exec,
+            barra_exec: layout.run_bar(),
         },
         execucao: Execucao {
             run: None,
             execution: ExecutionState::default(),
-            operations: operations::Operations::new(),
+            operations: operations::Operations::new(layout.get("operacoes")),
             console,
             graficos,
             telas_graf,
-            args_entry,
+            args_entry: layout.get("argumentos"),
             execution_sources: Arc::new(debug_sources::Sources::new()),
             last_execution_location: None,
             execution_breakpoints: Vec::new(),
@@ -339,17 +293,17 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         tree,
         store,
         project_files: Vec::new(),
-        notebook,
+        notebook: layout.get("abas"),
         docs: Vec::new(),
         untitled_count: 0,
         file_cache: RefCell::new(HashMap::new()),
         search_settings,
-        search_entry,
-        replace_entry,
-        search_revealer,
-        status,
-        cursor_pos,
-        diag_label,
+        search_entry: layout.get("buscar"),
+        replace_entry: layout.get("substituir"),
+        search_revealer: layout.get("busca"),
+        status: layout.get("status"),
+        cursor_pos: layout.get("cursor"),
+        diag_label: layout.get("diagnostico"),
         window: win.clone(),
         languages,
         schemes,
@@ -368,7 +322,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         backup_busy: std::cell::Cell::new(false),
         backup_review: RefCell::new(None),
         sync_window: None,
-        painel_inferior: gtk::Notebook::new(),
+        painel_inferior: layout.get("painel_inferior"),
         busca: None,
         repl: painel_repl::PainelRepl::new(),
         ajuda: ajuda::PainelAjuda::new(),
@@ -379,48 +333,31 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     let busca = busca_projeto::PainelBusca::new(&ui);
     ui.borrow_mut().busca = Some(busca);
 
-    let btn_smaller = Button::with_label("A−");
+    let btn_smaller: Button = layout.get("letra_menor");
     btn_smaller.set_tooltip_text(Some(&atalhos::rotulo("Letra menor (Ctrl+-)")));
-    let btn_bigger = Button::with_label("A+");
+    let btn_bigger: Button = layout.get("letra_maior");
     btn_bigger.set_tooltip_text(Some(&atalhos::rotulo("Letra maior (Ctrl+=)")));
+    let args_row: GtkBox = layout.get("barra_argumentos");
 
-    let args_row = GtkBox::new(Orientation::Horizontal, 8);
-    args_row.set_margin_start(8);
-    args_row.set_margin_end(8);
-    args_row.append(&Label::new(Some("argumentos:")));
-    args_row.append(&ui.borrow().execucao.args_entry);
-    args_row.append(&btn_smaller);
-    args_row.append(&btn_bigger);
-
-    const FILES_WIDTH: i32 = 240;
-    let file_scroll = ScrolledWindow::builder()
-        .hscrollbar_policy(PolicyType::Automatic)
-        .vscrollbar_policy(PolicyType::Automatic)
-        .child(&ui.borrow().tree)
-        .build();
-    const OUTPUT_HEIGHT: i32 = 160;
-    let output_scroll = ScrolledWindow::builder()
-        .hscrollbar_policy(PolicyType::Automatic)
-        .vscrollbar_policy(PolicyType::Automatic)
-        .hexpand(true)
-        .vexpand(true)
-        .min_content_height(64)
-        .child(&ui.borrow().execucao.console.view)
-        .build();
-
+    let file_scroll: ScrolledWindow = layout.get("arquivos");
+    let output_scroll: ScrolledWindow = layout.get("saida");
+    let bottom: GtkBox = layout.get("inferior");
+    let body: Paned = layout.get("divisor_arquivos");
+    let split: Paned = layout.get("divisor_depurador");
+    let workspace: Paned = layout.get("divisor_ajuda");
+    let editor_split: Paned = layout.get("divisor_editor");
     let debug_panel = make_debug_panel(&ui);
-    const DEBUG_PANEL_WIDTH: i32 = 320;
     debug_panel.set_hexpand(false);
-
+    split.set_end_child(Some(&debug_panel));
     install_css();
 
-    let bottom = GtkBox::new(Orientation::Vertical, 0);
-    bottom.set_hexpand(true);
     {
         let u = ui.borrow();
-        bottom.append(&u.execucao.graficos.dock);
+        file_scroll.set_child(Some(&u.tree));
+        output_scroll.set_child(Some(&u.execucao.console.view));
+        workspace.set_end_child(Some(&u.ajuda.widget));
+        bottom.prepend(&u.execucao.graficos.dock);
         let painel = &u.painel_inferior;
-        painel.append_page(&output_scroll, Some(&Label::new(Some("Saída"))));
         if let Some(b) = &u.busca {
             painel.append_page(&b.widget, Some(&Label::new(Some("Busca"))));
         }
@@ -440,92 +377,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
                 });
             }
         });
-        painel.set_vexpand(true);
-        bottom.append(painel);
     }
-    let editor_col = editor_panes(&ui.borrow().notebook, &bottom);
-    let workspace = Paned::new(Orientation::Horizontal);
-    workspace.add_css_class("aula-paned");
-    workspace.set_start_child(Some(&editor_col));
-    workspace.set_end_child(Some(&ui.borrow().ajuda.widget));
-    workspace.set_resize_start_child(true);
-    workspace.set_resize_end_child(false);
-    workspace.set_shrink_end_child(false);
-
-    let main_split = Paned::new(Orientation::Horizontal);
-    main_split.add_css_class("aula-paned");
-    main_split.set_start_child(Some(&workspace));
-    main_split.set_end_child(Some(&debug_panel));
-    main_split.set_resize_start_child(true);
-    main_split.set_resize_end_child(false);
-    main_split.set_shrink_end_child(true);
-    main_split.set_wide_handle(false);
-
-    let body = Paned::new(Orientation::Horizontal);
-    body.add_css_class("aula-paned");
-    body.set_start_child(Some(&file_scroll));
-    body.set_end_child(Some(&main_split));
-    // The file list keeps its width; the editor takes what the window gains.
-    body.set_resize_start_child(false);
-    body.set_shrink_start_child(true);
-    body.set_resize_end_child(true);
-    body.set_position(FILES_WIDTH);
-
-    let root = GtkBox::new(Orientation::Vertical, 6);
-    let search_bar = GtkBox::new(Orientation::Horizontal, 6);
-    search_bar.set_margin_start(8);
-    search_bar.set_margin_end(8);
-    search_bar.append(&Label::new(Some("buscar:")));
-    search_bar.append(&ui.borrow().search_entry);
-    let btn_find_next = Button::with_label("↓");
-    let btn_find_prev = Button::with_label("↑");
-    search_bar.append(&btn_find_next);
-    search_bar.append(&btn_find_prev);
-    {
-        // Search options, on the settings every tab's search shares.
-        let settings = ui.borrow().search_settings.clone();
-        let opcao = |rotulo: &str, dica: &str, f: fn(&SearchSettings, bool)| {
-            let b = gtk::ToggleButton::with_label(rotulo);
-            b.set_tooltip_text(Some(dica));
-            let settings = settings.clone();
-            b.connect_toggled(move |b| f(&settings, b.is_active()));
-            search_bar.append(&b);
-        };
-        opcao(
-            "Aa",
-            "Diferenciar maiúsculas de minúsculas",
-            SearchSettings::set_case_sensitive,
-        );
-        opcao(
-            "Palavra",
-            "Só a palavra inteira (`soma` não acha `somatorio`)",
-            SearchSettings::set_at_word_boundaries,
-        );
-        opcao(
-            ".*",
-            "Expressão regular (ex.: `nota[0-9]`)",
-            SearchSettings::set_regex_enabled,
-        );
-    }
-    search_bar.append(&Label::new(Some("trocar:")));
-    search_bar.append(&ui.borrow().replace_entry);
-    let btn_repl = Button::with_label("Trocar");
-    let btn_repl_all = Button::with_label("Todas");
-    let btn_find_close = Button::with_label("Fechar");
-    search_bar.append(&btn_repl);
-    search_bar.append(&btn_repl_all);
-    search_bar.append(&btn_find_close);
-    ui.borrow().search_revealer.set_child(Some(&search_bar));
-
-    let status_row = GtkBox::new(Orientation::Horizontal, 12);
-    status_row.set_margin_start(8);
-    status_row.set_margin_end(8);
-    status_row.set_margin_bottom(6);
-    status_row.append(&ui.borrow().status);
-    status_row.append(&ui.borrow().execucao.operations.button);
-    status_row.append(&ui.borrow().cursor_pos);
-    status_row.append(&ui.borrow().diag_label);
-    status_row.append(&ui.borrow().project_path);
 
     install_menubar(
         &menubar,
@@ -536,13 +388,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         &args_row,
         &bottom,
     );
-    root.append(&args_row);
-    root.append(&ui.borrow().depuracao.barra_exec.caixa);
-    root.append(&ui.borrow().search_revealer);
-    root.append(&body);
-    root.append(&status_row);
-    body.set_vexpand(true);
-    win.set_child(Some(&root));
 
     connect(&btn_smaller, &ui, |ui| zoom(ui, -1));
     connect(&btn_bigger, &ui, |ui| zoom(ui, 1));
@@ -687,11 +532,35 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         win.add_controller(fkeys);
         win.add_controller(shortcuts);
     }
-    connect(&btn_find_next, &ui, search_next);
-    connect(&btn_find_prev, &ui, search_prev);
-    connect(&btn_repl, &ui, search_replace_one);
-    connect(&btn_repl_all, &ui, search_replace_all);
-    connect(&btn_find_close, &ui, hide_search);
+    connect(
+        &layout.get::<Button>("proxima_ocorrencia"),
+        &ui,
+        search_next,
+    );
+    connect(
+        &layout.get::<Button>("ocorrencia_anterior"),
+        &ui,
+        search_prev,
+    );
+    connect(&layout.get::<Button>("trocar"), &ui, search_replace_one);
+    connect(
+        &layout.get::<Button>("trocar_todas"),
+        &ui,
+        search_replace_all,
+    );
+    connect(&layout.get::<Button>("fechar_busca"), &ui, hide_search);
+    // All tabs share these search settings.
+    for (id, property) in [
+        ("maiusculas", "case-sensitive"),
+        ("palavra_inteira", "at-word-boundaries"),
+        ("regex", "regex-enabled"),
+    ] {
+        layout
+            .get::<gtk::ToggleButton>(id)
+            .bind_property("active", &ui.borrow().search_settings, property)
+            .sync_create()
+            .build();
+    }
     {
         let ui_s = Rc::clone(&ui);
         ui.borrow()
@@ -868,16 +737,16 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         // Place the splits once the window has its final size (the window
         // manager may maximize it a moment after it appears): re-apply
         // while the size changes, for up to 2 s.
-        let body = body.clone();
-        let split = main_split.clone();
-        let editor_split = editor_col.clone();
+        const OUTPUT_HEIGHT: i32 = 160;
+        const DEBUG_PANEL_WIDTH: i32 = 320;
+        let files_width = body.position();
         let last = std::cell::Cell::new((0, 0));
         let ticks = std::cell::Cell::new(0);
         glib::timeout_add_local(std::time::Duration::from_millis(100), move || {
             let size = (split.allocated_width(), editor_split.allocated_height());
             if size != last.get() {
                 last.set(size);
-                body.set_position(FILES_WIDTH);
+                body.set_position(files_width);
                 if size.0 > DEBUG_PANEL_WIDTH + 400 {
                     split.set_position(size.0 - DEBUG_PANEL_WIDTH);
                 }

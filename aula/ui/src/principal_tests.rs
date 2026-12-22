@@ -1,0 +1,175 @@
+use crate::gtk_test::{activate_shortcut, control, dialog_for, dispose, spin_until, ui};
+use crate::*;
+
+#[test]
+fn search_controls_navigate_replace_and_return_focus() {
+    gtk_test::run(|| {
+        let (ui, _dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.present();
+        let doc = open_doc(&ui, None, "soma SOMA somar soma");
+        doc.buffer.place_cursor(&doc.buffer.start_iter());
+        doc.view.grab_focus();
+        activate_shortcut(
+            &win,
+            &atalhos::acelerador("<Primary>f"),
+            gtk::PropagationPhase::Bubble,
+        );
+        let entry = ui.borrow().search_entry.clone();
+        assert!(ui.borrow().search_revealer.reveals_child());
+        assert!(GtkWindowExt::focus(&win).unwrap().is_ancestor(&entry));
+        let click = |id| control::<Button>(win.upcast_ref(), id).emit_clicked();
+        for id in ["maiusculas", "palavra_inteira", "regex"] {
+            control::<gtk::ToggleButton>(win.upcast_ref(), id).set_active(true);
+        }
+        let settings = ui.borrow().search_settings.clone();
+        assert!(settings.is_case_sensitive());
+        assert!(settings.is_at_word_boundaries());
+        assert!(settings.is_regex_enabled());
+        entry.set_text("s.ma");
+        entry.emit_activate();
+        let selected = || doc.buffer.selection_bounds().unwrap().0.offset();
+        assert_eq!(selected(), 0);
+        click("proxima_ocorrencia");
+        assert_eq!(selected(), 16);
+        click("ocorrencia_anterior");
+        assert_eq!(selected(), 0);
+        ui.borrow().replace_entry.set_text("total");
+        click("trocar");
+        assert_eq!(doc.text(), "total SOMA somar soma");
+        click("trocar_todas");
+        assert_eq!(doc.text(), "total SOMA somar total");
+        click("fechar_busca");
+        assert!(!ui.borrow().search_revealer.reveals_child());
+        assert_eq!(
+            GtkWindowExt::focus(&win).as_ref(),
+            Some(doc.view.upcast_ref())
+        );
+        dispose(&ui);
+    });
+}
+
+#[test]
+fn resizing_gives_extra_width_to_the_editor() {
+    gtk_test::run(|| {
+        let (ui, _dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        let editor = ui.borrow().notebook.clone();
+        let files = control::<gtk::Paned>(win.upcast_ref(), "divisor_arquivos");
+        win.set_default_size(1050, 650);
+        win.present();
+        open_doc(&ui, None, "1");
+        spin_until(|| editor.width() > 200);
+        let width = editor.width();
+        assert_eq!(files.position(), 240);
+        win.set_default_size(1350, 800);
+        spin_until(|| editor.width() > width + 200);
+        assert_eq!(files.position(), 240);
+        dispose(&ui);
+    });
+}
+
+#[test]
+fn reopen_session_and_confirm_close_while_paused() {
+    gtk_test::run_isolated(|| {
+        let (first, dir, app) = ui();
+        let win = first.borrow().window.clone();
+        win.present();
+        let source = "escreva(1)\nescreva(2)\n";
+        for name in ["a.lep", "b.lep"] {
+            std::fs::write(dir.path().join(name), source).unwrap();
+            first.borrow_mut().project_files.push(name.into());
+        }
+        sessao::restaurar(&first);
+        spin_until(|| first.borrow().sessao_pronta);
+        assert!(all_docs(&first).is_empty());
+        let a = open_doc(&first, Some("a.lep".into()), source);
+        open_doc(&first, Some("b.lep".into()), source);
+        switch_to(&first, &a);
+        a.goto_line(2);
+        assert!(a.toggle_breakpoint(1));
+        win.close();
+        assert!(background::persistence().flush(std::time::Duration::from_secs(5)));
+
+        let prefs = Prefs {
+            pasta: dir.path().display().to_string(),
+            exemplos_perguntados: true,
+            ..Default::default()
+        };
+        let reopened = build_ui_with_prefs(&app, true, prefs);
+        let win = reopened.borrow().window.clone();
+        spin_until(|| {
+            let u = reopened.borrow();
+            matches!(u.files, Files::Local(_)) && u.sessao_pronta
+        });
+        assert_eq!(all_docs(&reopened).len(), 2);
+        let active = current_doc(&reopened).unwrap();
+        assert_eq!(active.name(), "a.lep");
+        assert_eq!(active.cursor().line(), 1);
+        assert!(active.breakpoint_lines().contains(&1));
+        activate_shortcut(&win, "F6", gtk::PropagationPhase::Capture);
+        spin_until(|| {
+            reopened
+                .borrow()
+                .execucao
+                .run
+                .as_ref()
+                .is_some_and(|r| r.paused.is_some())
+        });
+        win.close();
+        assert!(win.is_visible());
+        let dialog = dialog_for(&win).downcast::<gtk::Dialog>().unwrap();
+        dialog.response(gtk::ResponseType::Other(1));
+        spin_until(|| !win.is_visible());
+        assert!(reopened.borrow().interrupcao_aceita.get());
+    });
+}
+
+#[test]
+fn argument_and_status_bars_use_the_live_controls() {
+    gtk_test::run(|| {
+        let (ui, dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        let window = win.upcast_ref();
+        control::<Entry>(window, "argumentos").set_text("um dois");
+        assert_eq!(ui.borrow().execucao.args_entry.text(), "um dois");
+        let size = ui.borrow().prefs.font_size;
+        control::<Button>(window, "letra_maior").emit_clicked();
+        assert_eq!(ui.borrow().prefs.font_size, size + 1);
+        control::<Button>(window, "letra_menor").emit_clicked();
+        assert_eq!(ui.borrow().prefs.font_size, size);
+
+        set_local_project_path(&ui, dir.path());
+        assert_eq!(
+            control::<Label>(window, "caminho").text(),
+            prefs::path_for_display(dir.path())
+        );
+        let doc = open_doc(&ui, None, "1\n2");
+        doc.goto_line(2);
+        assert_eq!(control::<Label>(window, "cursor").text(), "2:1");
+        *doc.diag.borrow_mut() = Some(docs::Diag {
+            line: 2,
+            message: "erro".into(),
+            start: 2,
+            end: 3,
+        });
+        refresh_diag_label(&ui);
+        assert!(
+            control::<Label>(window, "diagnostico")
+                .text()
+                .contains("linha 2: erro")
+        );
+
+        let button = control::<gtk::MenuButton>(window, "operacoes");
+        assert!(!button.get_visible());
+        let operation = ui
+            .borrow()
+            .execucao
+            .operations
+            .begin("Abrindo", Default::default(), true);
+        assert!(button.get_visible());
+        drop(operation);
+        assert!(!button.get_visible());
+        dispose(&ui);
+    });
+}

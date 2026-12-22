@@ -46,58 +46,36 @@ pub(crate) struct BarraExec {
     pub(crate) parar: Button,
 }
 
-pub(crate) fn make_run_bar() -> BarraExec {
-    let caixa = FlowBox::new();
-    caixa.set_selection_mode(gtk::SelectionMode::None);
-    caixa.set_homogeneous(false);
-    caixa.set_min_children_per_line(1);
-    caixa.set_max_children_per_line(24);
-    caixa.set_column_spacing(8);
-    caixa.set_row_spacing(4);
-    caixa.set_hexpand(true);
-    caixa.add_css_class("aula-run-bar");
-    caixa.set_margin_start(8);
-    caixa.set_margin_end(8);
-    caixa.set_visible(false);
+pub(crate) const PRINCIPAL_UI: &str = include_str!("../res/ui/principal.ui");
 
-    let estado = Label::new(None);
-    estado.add_css_class("aula-run-estado");
-    estado.set_xalign(0.0);
-    estado.set_width_chars(11);
-    caixa.append(&estado);
+/// Only needed while wiring the window. Ui retains the live widgets.
+pub(crate) struct Principal(gtk::Builder);
 
-    let botao = |rotulo: &str, acao: &str, dica: &str| {
-        let b = Button::with_label(rotulo);
-        b.set_tooltip_text(Some(dica));
-        b.set_action_name(Some(acao));
-        b
-    };
-    let continuar = botao(
-        "Continuar",
-        "win.continuar",
-        "Continuar até o próximo ponto (F5)",
-    );
-    let proximo = botao("Próximo", "win.proximo", "Próxima linha (F10)");
-    let entrar = botao("Entrar", "win.entrar", "Entrar na função (F11)");
-    let sair = botao(
-        "Sair da função",
-        "win.sair",
-        "Sair da função atual (Shift+F11)",
-    );
-    let parar = botao("Parar", "win.parar", "Parar o programa");
-    caixa.append(&continuar);
-    caixa.append(&proximo);
-    caixa.append(&entrar);
-    caixa.append(&sair);
-    caixa.append(&parar);
-    BarraExec {
-        caixa,
-        estado,
-        continuar,
-        proximo,
-        entrar,
-        sair,
-        parar,
+impl Principal {
+    pub(crate) fn load() -> Self {
+        let builder = gtk::Builder::new();
+        builder
+            .add_from_string(PRINCIPAL_UI)
+            .expect("principal.ui: erro ao carregar a janela");
+        Self(builder)
+    }
+
+    pub(crate) fn get<T: IsA<glib::Object>>(&self, id: &str) -> T {
+        self.0
+            .object(id)
+            .unwrap_or_else(|| panic!("principal.ui: esperado {} com id {id}", T::static_type()))
+    }
+
+    pub(crate) fn run_bar(&self) -> BarraExec {
+        BarraExec {
+            caixa: self.get("barra_execucao"),
+            estado: self.get("estado_execucao"),
+            continuar: self.get("continuar"),
+            proximo: self.get("proximo"),
+            entrar: self.get("entrar"),
+            sair: self.get("sair"),
+            parar: self.get("parar"),
+        }
     }
 }
 

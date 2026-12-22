@@ -18,14 +18,10 @@ pub struct Operation {
     id: u64,
 }
 impl Operations {
-    pub fn new() -> Rc<Self> {
+    pub fn new(button: MenuButton) -> Rc<Self> {
         let rows = GtkBox::new(Orientation::Vertical, 6);
         let popover = Popover::builder().child(&rows).build();
-        let button = MenuButton::builder()
-            .label("Operações")
-            .popover(&popover)
-            .visible(false)
-            .build();
+        button.set_popover(Some(&popover));
         Rc::new(Self {
             button,
             rows,
@@ -87,7 +83,7 @@ mod tests {
     #[test]
     fn cancellation_targets_reads_and_preserves_non_cancellable_writes() {
         crate::gtk_test::run(|| {
-            let operations = Operations::new();
+            let operations = Operations::new(MenuButton::builder().visible(false).build());
             let read = Arc::new(AtomicBool::new(false));
             let write = Arc::new(AtomicBool::new(false));
             let reading = operations.begin("Abrindo arquivo", read.clone(), true);

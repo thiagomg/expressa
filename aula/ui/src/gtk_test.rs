@@ -44,6 +44,64 @@ pub fn run(f: impl FnOnce() + Send + 'static) {
     }
 }
 
+/// GTK caches the data directory, so isolate session files and execution journals
+/// in a fresh process before initializing the toolkit.
+pub(crate) fn run_isolated(f: impl FnOnce() + Send + 'static) {
+    if std::env::var_os("AULA_TEST_ISOLATED_DATA").is_none() {
+        let data = tempfile::tempdir().unwrap();
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env("AULA_TEST_ISOLATED_DATA", "1")
+            .env("XDG_DATA_HOME", data.path())
+            .env("XDG_CONFIG_HOME", data.path())
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        assert!(
+            result.status.success() && stdout.contains("1 passed"),
+            "{stdout}\n{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        return;
+    }
+    run(f);
+}
+
+pub(crate) fn dialog_for(parent: &gtk::ApplicationWindow) -> gtk::Window {
+    gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Window>().ok())
+        .find(|w| w.transient_for().as_ref() == Some(parent.upcast_ref()))
+        .expect("missing transient dialog")
+}
+
+pub(crate) fn child(window: &gtk::Window, id: &str) -> gtk::Widget {
+    fn find(widget: &gtk::Widget, id: &str) -> Option<gtk::Widget> {
+        if widget.buildable_id().as_deref() == Some(id) {
+            return Some(widget.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(w) = child {
+            if let Some(found) = find(&w, id) {
+                return Some(found);
+            }
+            child = w.next_sibling();
+        }
+        None
+    }
+    find(window.upcast_ref(), id).unwrap_or_else(|| panic!("missing {id}"))
+}
+
+pub(crate) fn control<T: IsA<gtk::Widget>>(dialog: &gtk::Window, id: &str) -> T {
+    child(dialog, id)
+        .downcast()
+        .unwrap_or_else(|_| panic!("wrong type for {id}"))
+}
+
 pub(crate) fn spin_until(ready: impl Fn() -> bool) {
     let end = Instant::now() + Duration::from_secs(10);
     while !ready() {

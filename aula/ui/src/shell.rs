@@ -7,28 +7,28 @@ use std::rc::Rc;
 use gtk::gio::{self, prelude::*};
 use gtk::glib;
 use gtk::prelude::*;
-use gtk::{
-    ApplicationWindow, Box as GtkBox, Button, Entry, Label, Orientation, Paned, ScrolledWindow,
-};
+use gtk::{ApplicationWindow, Box as GtkBox, Button, Entry, Label, ScrolledWindow};
+#[cfg(test)]
+use gtk::{Orientation, Paned};
 use sourceview5::LanguageManager;
 
 use crate::docs::Doc;
 use crate::prefs::path_for_display;
 use crate::*;
 
+#[cfg(test)]
 pub(crate) fn editor_panes(
     editor: &impl IsA<gtk::Widget>,
     bottom: &impl IsA<gtk::Widget>,
 ) -> Paned {
-    let pane = Paned::new(Orientation::Vertical);
-    pane.add_css_class("aula-paned");
-    pane.set_wide_handle(false);
+    // Use the production divider policy in the isolated layout tests.
+    let builder = gtk::Builder::new();
+    builder
+        .add_objects_from_string(PRINCIPAL_UI, &["divisor_editor"])
+        .unwrap();
+    let pane: Paned = builder.object("divisor_editor").unwrap();
     pane.set_start_child(Some(editor));
     pane.set_end_child(Some(bottom));
-    pane.set_resize_start_child(true);
-    pane.set_resize_end_child(false);
-    pane.set_shrink_start_child(true);
-    pane.set_shrink_end_child(false);
     pane
 }
 
