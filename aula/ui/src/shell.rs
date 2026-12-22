@@ -751,70 +751,58 @@ pub(crate) fn parse_run_args(s: &str) -> Vec<String> {
 }
 // ── Dialogs ────────────────────────────────────────────────────────────────
 
-pub(crate) fn perguntar_linha(parent: &impl IsA<gtk::Window>, pergunta: &str) -> Option<String> {
-    let dialog = gtk::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title(pergunta)
-        .default_width(400)
-        .build();
-    let v = GtkBox::new(Orientation::Vertical, 10);
-    v.set_margin_start(16);
-    v.set_margin_end(16);
-    v.set_margin_top(16);
-    v.set_margin_bottom(16);
-    let lbl = Label::new(Some(pergunta));
-    lbl.set_wrap(true);
-    lbl.set_xalign(0.0);
-    let entry = Entry::new();
-    let buttons = GtkBox::new(Orientation::Horizontal, 8);
-    buttons.set_halign(gtk::Align::End);
-    let cancel = Button::with_label("Cancelar");
-    let ok = Button::with_label("OK");
-    ok.add_css_class("suggested-action");
-    buttons.append(&cancel);
-    buttons.append(&ok);
-    v.append(&lbl);
-    v.append(&entry);
-    v.append(&buttons);
-    dialog.set_child(Some(&v));
-
-    let loop_ = glib::MainLoop::new(None, false);
-    let out = Rc::new(RefCell::new(None::<String>));
-    let accept = Rc::new({
-        let loop_q = loop_.clone();
-        let out_q = Rc::clone(&out);
-        let entry_q = entry.clone();
-        let dialog_q = dialog.clone();
-        move || {
-            *out_q.borrow_mut() = Some(entry_q.text().to_string());
-            dialog_q.close();
-            loop_q.quit();
+/// Each opening owns a fresh widget tree. Both confirmation paths use the
+/// entry's activate signal without keeping its parent window alive.
+pub(crate) fn entrada_modal(
+    parent: &impl IsA<gtk::Window>,
+    builder: &gtk::Builder,
+    accept: impl Fn(&str) + 'static,
+) -> (gtk::Window, Entry) {
+    let dialog: gtk::Window = builder.object("janela").expect("janela: GtkWindow");
+    let entry: Entry = builder.object("entrada").expect("entrada: GtkEntry");
+    let ok: Button = builder.object("confirmar").expect("confirmar: GtkButton");
+    dialog.set_transient_for(Some(parent));
+    ok.connect_clicked(glib::clone!(
+        #[weak]
+        entry,
+        move |_| entry.emit_activate()
+    ));
+    entry.connect_activate(glib::clone!(
+        #[weak]
+        dialog,
+        move |entry| {
+            accept(&entry.text());
+            dialog.close();
         }
+    ));
+    (dialog, entry)
+}
+
+pub(crate) fn perguntar_linha(parent: &impl IsA<gtk::Window>, pergunta: &str) -> Option<String> {
+    let builder = gtk::Builder::new();
+    builder
+        .add_from_string(include_str!("../res/ui/perguntar-linha.ui"))
+        .expect("perguntar-linha.ui: erro ao carregar o diálogo");
+    let label: Label = builder.object("pergunta").expect("pergunta: GtkLabel");
+    let cancel: Button = builder.object("cancelar").expect("cancelar: GtkButton");
+    let out = Rc::new(RefCell::new(None));
+    let result = Rc::clone(&out);
+    let (dialog, entry) = entrada_modal(parent, &builder, move |text| {
+        *result.borrow_mut() = Some(text.to_owned());
     });
-    {
-        let accept = Rc::clone(&accept);
-        ok.connect_clicked(move |_| accept());
-    }
-    {
-        let accept = Rc::clone(&accept);
-        entry.connect_activate(move |_| accept());
-    }
-    {
-        let loop_c = loop_.clone();
-        let dialog_c = dialog.clone();
-        cancel.connect_clicked(move |_| {
-            dialog_c.close();
-            loop_c.quit();
-        });
-    }
-    {
-        let loop_c = loop_.clone();
-        dialog.connect_close_request(move |_| {
-            loop_c.quit();
-            glib::Propagation::Proceed
-        });
-    }
+    dialog.set_title(Some(pergunta));
+    label.set_text(pergunta);
+    cancel.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| dialog.close()
+    ));
+    let loop_ = glib::MainLoop::new(None, false);
+    let quit = loop_.clone();
+    dialog.connect_close_request(move |_| {
+        quit.quit();
+        glib::Propagation::Proceed
+    });
     dialog.present();
     entry.grab_focus();
     loop_.run();

@@ -17,6 +17,8 @@ mod console;
 mod debug_sources;
 #[cfg(test)]
 mod debug_ui_tests;
+#[cfg(test)]
+mod dialogos_tests;
 mod depuracao;
 mod docs;
 mod documentos;

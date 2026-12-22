@@ -29,6 +29,12 @@ xvfb-run -a -s '-screen 0 1920x1080x24' env GDK_BACKEND=x11 GSK_RENDERER=cairo c
 
 Os [testes do menu](ui/src/menu_contract_tests.rs) conferem também os rótulos e a ordem. Se a edição for experimental, restaure os valores originais e salve de novo antes de rodar os testes. Para uma mudança intencional, revise as expectativas junto com o XML.
 
+## Editar os diálogos de entrada
+
+No mesmo [projeto do Cambalache](ui/res/ui/aula.cmb), abra [ir-para-linha.ui](ui/res/ui/ir-para-linha.ui) para editar o diálogo de Ctrl+G ou [perguntar-linha.ui](ui/res/ui/perguntar-linha.ui) para editar o pedido de nome ao criar, renomear ou salvar um arquivo.
+
+Preserve os IDs `janela`, `entrada` e `confirmar` nas duas telas. O pedido de nome usa também `cancelar` e `pergunta`. O título e o texto da pergunta são definidos pelo Aula ao abrir a janela. Salve o XML e o projeto juntos. Para conferir os diálogos, execute `cargo test -p expressa-aula --locked dialogos_tests` em uma sessão gráfica.
+
 ## Layout no disco
 
 ```text
