@@ -71,18 +71,21 @@ pub fn show(ui: &UiRc) {
         window.present();
         return;
     }
-    let window = gtk::Window::builder()
-        .title("Sincronização")
-        .transient_for(&ui.borrow().window)
-        .destroy_with_parent(true)
-        .default_width(600)
-        .resizable(true)
-        .build();
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 14);
-    body.set_margin_start(20);
-    body.set_margin_end(20);
-    body.set_margin_top(20);
-    body.set_margin_bottom(20);
+    let builder = crate::recursos::interface("sincronizacao.ui");
+    let window: gtk::Window = builder.object("janela").expect("janela: GtkWindow");
+    let source: gtk::Label = builder.object("origem").expect("origem: GtkLabel");
+    let files: gtk::Label = builder.object("arquivos").expect("arquivos: GtkLabel");
+    let edits: gtk::Label = builder.object("edicoes").expect("edicoes: GtkLabel");
+    let status: gtk::Label = builder.object("status").expect("status: GtkLabel");
+    let review_files: gtk::Button = builder
+        .object("revisar_arquivos")
+        .expect("revisar_arquivos: GtkButton");
+    let review_edits: gtk::Button = builder
+        .object("revisar_edicoes")
+        .expect("revisar_edicoes: GtkButton");
+    let refresh: gtk::Button = builder.object("atualizar").expect("atualizar: GtkButton");
+    let dismiss: gtk::Button = builder.object("fechar").expect("fechar: GtkButton");
+    window.set_transient_for(Some(&ui.borrow().window));
     let origin = {
         let u = ui.borrow();
         u.files
@@ -90,43 +93,7 @@ pub fn show(ui: &UiRc) {
             .map(|i| i.label())
             .unwrap_or_default()
     };
-    let source = label(&format!("Projeto no servidor\n{origin}"));
-    source.set_selectable(true);
-    body.append(&source);
-    body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    let files_title = label("Arquivos ainda não enviados ao servidor");
-    files_title.add_css_class("heading");
-    body.append(&files_title);
-    body.append(&label("Arquivos que seu programa criou ou alterou e que não puderam ser salvos no servidor. As cópias continuam guardadas neste computador."));
-    let files = label("Verificando arquivos…");
-    body.append(&files);
-    let review_files = gtk::Button::with_label("Revisar arquivos…");
-    review_files.set_halign(gtk::Align::Start);
-    body.append(&review_files);
-    body.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-    let edits_title = label("Edições não salvas");
-    edits_title.add_css_class("heading");
-    body.append(&edits_title);
-    body.append(&label("Texto das abas guardado neste computador, inclusive quando a IDE foi interrompida. Revisar uma cópia abre o texto para você conferir e salvar; não envia nada automaticamente."));
-    let edits = label("Verificando edições…");
-    body.append(&edits);
-    let review_edits = gtk::Button::with_label("Revisar cópias das edições…");
-    review_edits.set_halign(gtk::Align::Start);
-    body.append(&review_edits);
-    let status = label("");
-    body.append(&status);
-    let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    buttons.set_halign(gtk::Align::End);
-    let refresh = gtk::Button::with_label("Atualizar");
-    let dismiss = gtk::Button::with_label("Fechar");
-    buttons.append(&refresh);
-    buttons.append(&dismiss);
-    body.append(&buttons);
-    let scroll = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .child(&body)
-        .build();
-    window.set_child(Some(&scroll));
+    source.set_text(&format!("Projeto no servidor\n{origin}"));
     let weak = Rc::downgrade(ui);
     review_files.connect_clicked(move |_| {
         if let Some(ui) = weak.upgrade() {
@@ -163,14 +130,6 @@ pub fn show(ui: &UiRc) {
     ui.borrow_mut().sync_window = Some(window.clone());
     window.present();
     refresh_summary(ui, view);
-}
-
-fn label(text: &str) -> gtk::Label {
-    gtk::Label::builder()
-        .label(text)
-        .wrap(true)
-        .xalign(0.0)
-        .build()
 }
 
 fn refresh_summary(ui: &UiRc, labels: (gtk::Label, gtk::Label, gtk::Label)) {

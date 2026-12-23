@@ -83,6 +83,10 @@ Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache e selecione [selecionar-projet
 
 No [projeto do Cambalache](ui/res/ui/aula.cmb), selecione [servidor-remoto.ui](ui/res/ui/servidor-remoto.ui) → `janela` para editar os campos de endereço e aluno e os botões de conexão.
 
+## Editar a janela de sincronização
+
+No [projeto do Cambalache](ui/res/ui/aula.cmb), selecione [sincronizacao.ui](ui/res/ui/sincronizacao.ui) → `janela`. O Aula preenche a origem do projeto e os resumos de arquivos e edições ao abrir ou atualizar a janela.
+
 ## Editar os estilos
 
 As paletas [clara](ui/res/css/claro.css) e [escura](ui/res/css/escuro.css) definem as mesmas cores simbólicas. Para alterar uma cor, edite a paleta. Para mudar um seletor nos dois temas, edite [base.css](ui/res/css/base.css) ou [componentes.css](ui/res/css/componentes.css). As regras específicas dos componentes vêm por último.

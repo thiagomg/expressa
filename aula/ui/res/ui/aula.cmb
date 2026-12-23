@@ -13,4 +13,5 @@
   <ui template-class="ExpressaPainelDepuracao" filename="depuracao.ui" sha256="72819c51282e9f1c460ed10cd5b1daaa49391d7744f2f2db265aae4c4a084ca5"/>
   <ui filename="selecionar-projeto.ui" sha256="4fc018f3c270b504721c2015f0aed3d725a81a6af5623962abfd62edb86e615d"/>
   <ui filename="servidor-remoto.ui" sha256="992af20345987ec95d357d94ba052b524ba7c17a8c3ee690e27de48164b4a6c4"/>
+  <ui filename="sincronizacao.ui" sha256="9b6d8ab59bca2a7b8b0166559b0e986686be93381e008e7955b9b11a089df223"/>
 </cambalache-project>

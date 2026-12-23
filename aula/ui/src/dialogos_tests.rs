@@ -331,81 +331,138 @@ fn closed_editors_release_views_and_buffers() {
 #[test]
 fn selecionar_projeto_cria_abre_e_cancela() {
     crate::gtk_test::run(|| {
-        use expressa_aula_proto::turma_server::TurmaServer;
         let (ui, dir, _app) = crate::gtk_test::ui();
         let parent = ui.borrow().window.clone();
         parent.present();
 
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
-        listener.set_nonblocking(true).unwrap();
-        let aula = expressa_aula_server::Aula::new(dir.path().into());
-        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-        let server = std::thread::spawn(move || {
-            let rt = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap();
-            rt.block_on(async {
-                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
-                tonic::transport::Server::builder()
-                    .add_service(TurmaServer::new(aula))
-                    .serve_with_incoming_shutdown(
-                        tokio_stream::wrappers::TcpListenerStream::new(listener),
-                        async {
-                            let _ = stopped.await;
-                        },
-                    )
-                    .await
-                    .unwrap();
-            });
-        });
-        let rpc = std::sync::Arc::new(crate::rpc::Rpc::connect(&url).unwrap());
-        {
-            let chosen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-            let show = |projetos, atual: &str| {
-                let chosen = chosen.clone();
-                crate::escolher_projeto(
-                    &ui,
-                    &parent,
-                    rpc.clone(),
-                    "ana",
-                    projetos,
-                    atual,
-                    false,
-                    move |nome| chosen.borrow_mut().push(nome),
+        with_server(dir.path(), |rpc| {
+            {
+                let chosen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+                let show = |projetos, atual: &str| {
+                    let chosen = chosen.clone();
+                    crate::escolher_projeto(
+                        &ui,
+                        &parent,
+                        rpc.clone(),
+                        "ana",
+                        projetos,
+                        atual,
+                        false,
+                        move |nome| chosen.borrow_mut().push(nome),
+                    );
+                    crate::gtk_test::dialog_for(&parent)
+                };
+                let dialog = show(vec![], "");
+                let abrir = crate::gtk_test::control::<gtk::Button>(&dialog, "abrir");
+                assert!(!abrir.is_sensitive());
+                let novo = crate::gtk_test::control::<gtk::Entry>(&dialog, "novo");
+                let aviso = crate::gtk_test::control::<gtk::Label>(&dialog, "aviso");
+                novo.set_text("nome inválido");
+                crate::gtk_test::control::<gtk::Button>(&dialog, "criar").emit_clicked();
+                assert!(aviso.text().contains("sem espaços"));
+                novo.set_text("aula-03");
+                novo.emit_activate();
+                crate::gtk_test::spin_until(|| abrir.is_sensitive());
+                assert!(aviso.text().contains("criado `aula-03`"));
+                assert!(
+                    rpc.list_projects("ana")
+                        .unwrap()
+                        .contains(&"aula-03".to_string())
                 );
-                crate::gtk_test::dialog_for(&parent)
+                abrir.emit_clicked();
+                assert_eq!(chosen.borrow().as_slice(), ["aula-03"]);
+                let dialog = show(vec!["um".into(), "dois".into()], "dois");
+                let lista = crate::gtk_test::control::<gtk::ListBox>(&dialog, "lista");
+                assert_eq!(lista.selected_row().unwrap().index(), 1);
+                crate::gtk_test::control::<gtk::Button>(&dialog, "cancelar").emit_clicked();
+                assert!(!dialog.is_visible());
+                assert_eq!(chosen.borrow().len(), 1);
+            }
+            crate::gtk_test::dispose(&ui);
+        });
+    });
+}
+
+fn with_server(root: &std::path::Path, test: impl FnOnce(std::sync::Arc<crate::rpc::Rpc>)) {
+    use expressa_aula_proto::turma_server::TurmaServer;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    listener.set_nonblocking(true).unwrap();
+    let aula = expressa_aula_server::Aula::new(root.into());
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = std::thread::spawn(move || {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+            tonic::transport::Server::builder()
+                .add_service(TurmaServer::new(aula))
+                .serve_with_incoming_shutdown(
+                    tokio_stream::wrappers::TcpListenerStream::new(listener),
+                    async {
+                        let _ = stopped.await;
+                    },
+                )
+                .await
+                .unwrap();
+        });
+    });
+    let rpc = std::sync::Arc::new(crate::rpc::Rpc::connect(&url).unwrap());
+    test(rpc);
+    stop.send(()).unwrap();
+    server.join().unwrap();
+}
+
+#[test]
+fn sincronizacao_atualiza_revisa_e_libera_a_janela() {
+    gtk_test::run_isolated(|| {
+        let (ui, dir, _app) = ui();
+        ui.borrow().window.present();
+        sincronizacao::show(&ui);
+        assert!(ui.borrow().sync_window.is_none());
+        with_server(dir.path(), |rpc| {
+            ui.borrow_mut().files = Files::Remote {
+                rpc,
+                projeto: "aula-03".into(),
             };
-            let dialog = show(vec![], "");
-            let abrir = crate::gtk_test::control::<gtk::Button>(&dialog, "abrir");
-            assert!(!abrir.is_sensitive());
-            let novo = crate::gtk_test::control::<gtk::Entry>(&dialog, "novo");
-            let aviso = crate::gtk_test::control::<gtk::Label>(&dialog, "aviso");
-            novo.set_text("nome inválido");
-            crate::gtk_test::control::<gtk::Button>(&dialog, "criar").emit_clicked();
-            assert!(aviso.text().contains("sem espaços"));
-            novo.set_text("aula-03");
-            novo.emit_activate();
-            crate::gtk_test::spin_until(|| abrir.is_sensitive());
-            assert!(aviso.text().contains("criado `aula-03`"));
+            ui.borrow_mut().project = "ana".into();
+            sincronizacao::show(&ui);
+            let dialog = ui.borrow().sync_window.clone().unwrap();
+            sincronizacao::show(&ui);
+            assert_eq!(ui.borrow().sync_window.as_ref(), Some(&dialog));
             assert!(
-                rpc.list_projects("ana")
-                    .unwrap()
-                    .contains(&"aula-03".to_string())
+                control::<Label>(&dialog, "origem")
+                    .text()
+                    .contains("aula-03")
             );
-            abrir.emit_clicked();
-            assert_eq!(chosen.borrow().as_slice(), ["aula-03"]);
-            let dialog = show(vec!["um".into(), "dois".into()], "dois");
-            let lista = crate::gtk_test::control::<gtk::ListBox>(&dialog, "lista");
-            assert_eq!(lista.selected_row().unwrap().index(), 1);
-            crate::gtk_test::control::<gtk::Button>(&dialog, "cancelar").emit_clicked();
-            assert!(!dialog.is_visible());
-            assert_eq!(chosen.borrow().len(), 1);
-        }
-        crate::gtk_test::dispose(&ui);
-        drop(rpc);
-        stop.send(()).unwrap();
-        server.join().unwrap();
+            let files = control::<Label>(&dialog, "arquivos");
+            let edits = control::<Label>(&dialog, "edicoes");
+            spin_until(|| files.text() == "Nenhum arquivo aguardando envio.");
+            assert!(edits.text().starts_with("0 aba(s)"));
+            let doc = open_doc(&ui, None, "");
+            doc.buffer.insert_at_cursor("x");
+            control::<Button>(&dialog, "atualizar").emit_clicked();
+            spin_until(|| edits.text().starts_with("1 aba(s)"));
+            control::<Button>(&dialog, "revisar_arquivos").emit_clicked();
+            spin_until(|| {
+                ui.borrow()
+                    .status
+                    .text()
+                    .contains("todos os arquivos gerados")
+            });
+            control::<Button>(&dialog, "revisar_edicoes").emit_clicked();
+            spin_until(|| {
+                doc.copia_recuperacao.borrow().is_some() && !ui.borrow().recuperacao_aberta
+            });
+            control::<Button>(&dialog, "fechar").emit_clicked();
+            assert!(ui.borrow().sync_window.is_none());
+            let weak = dialog.downgrade();
+            drop(dialog);
+            spin_until(|| weak.upgrade().is_none());
+            dispose(&ui);
+            ui.borrow_mut().files = Files::None;
+        });
     });
 }

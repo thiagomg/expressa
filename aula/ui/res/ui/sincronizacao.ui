@@ -1,0 +1,122 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Created with Cambalache 1.0.3 -->
+<interface>
+  <!-- interface-name sincronizacao.ui -->
+  <requires lib="gtk" version="4.10"/>
+  <object class="GtkWindow" id="janela">
+    <property name="default-width">600</property>
+    <property name="destroy-with-parent">true</property>
+    <property name="resizable">true</property>
+    <property name="title">Sincronização</property>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="hscrollbar-policy">never</property>
+        <child>
+          <object class="GtkBox">
+            <property name="margin-bottom">20</property>
+            <property name="margin-end">20</property>
+            <property name="margin-start">20</property>
+            <property name="margin-top">20</property>
+            <property name="orientation">vertical</property>
+            <property name="spacing">14</property>
+            <child>
+              <object class="GtkLabel" id="origem">
+                <property name="selectable">true</property>
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkSeparator"/>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Arquivos ainda não enviados ao servidor</property>
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="heading"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Arquivos que seu programa criou ou alterou e que não puderam ser salvos no servidor. As cópias continuam guardadas neste computador.</property>
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="arquivos">
+                <property name="label">Verificando arquivos…</property>
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="revisar_arquivos">
+                <property name="halign">start</property>
+                <property name="label">Revisar arquivos…</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkSeparator"/>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Edições não salvas</property>
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="heading"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Texto das abas guardado neste computador, inclusive quando a IDE foi interrompida. Revisar uma cópia abre o texto para você conferir e salvar; não envia nada automaticamente.</property>
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="edicoes">
+                <property name="label">Verificando edições…</property>
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="revisar_edicoes">
+                <property name="halign">start</property>
+                <property name="label">Revisar cópias das edições…</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="status">
+                <property name="wrap">true</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="halign">end</property>
+                <property name="spacing">8</property>
+                <child>
+                  <object class="GtkButton" id="atualizar">
+                    <property name="label">Atualizar</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="fechar">
+                    <property name="label">Fechar</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>
