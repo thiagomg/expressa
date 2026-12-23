@@ -7,10 +7,7 @@ use gtk::glib;
 use sourceview5::prelude::*;
 
 pub(crate) fn mostrar(ui: &UiRc) {
-    let builder = gtk::Builder::new();
-    builder
-        .add_from_string(include_str!("../res/ui/preferencias.ui"))
-        .expect("preferencias.ui: erro ao carregar a janela");
+    let builder = crate::recursos::interface("preferencias.ui");
     let window: gtk::Window = builder.object("janela").expect("janela: GtkWindow");
     let dark: gtk::Switch = builder
         .object("tema_escuro")

@@ -313,8 +313,12 @@ impl ThemeCss {
     pub fn apply(&self, dark: bool) {
         // Available with GTK 4.10, the oldest version supported by Aula.
         self.base.load_named("Adwaita", dark.then_some("dark"));
-        let palette = if dark { DARK_CSS } else { LIGHT_CSS };
-        self.colors.load_from_data(&[palette, COMMON_CSS].concat());
+        crate::recursos::registrar();
+        self.colors.load_from_resource(if dark {
+            "/dev/expressa/aula/css/escuro.css"
+        } else {
+            "/dev/expressa/aula/css/claro.css"
+        });
         set_provider_color_scheme(&self.base, dark);
         set_provider_color_scheme(&self.colors, dark);
     }
@@ -343,13 +347,6 @@ impl Drop for ThemeCss {
         }
     }
 }
-
-const LIGHT_CSS: &str = include_str!("../res/css/claro.css");
-const DARK_CSS: &str = include_str!("../res/css/escuro.css");
-const COMMON_CSS: &str = concat!(
-    include_str!("../res/css/base.css"),
-    include_str!("../res/css/componentes.css"),
-);
 
 #[cfg(test)]
 mod tests {
@@ -543,10 +540,10 @@ mod tests {
 
     #[test]
     fn palettes_cover_window_and_editor() {
-        assert!(LIGHT_CSS.contains("#fcfcfc"));
-        assert!(DARK_CSS.contains("#1e1e24"));
-        assert!(COMMON_CSS.contains("window, dialog"));
-        assert!(COMMON_CSS.contains("button:disabled"));
+        assert!(crate::recursos::texto("css/claro.css").contains("#fcfcfc"));
+        assert!(crate::recursos::texto("css/escuro.css").contains("#1e1e24"));
+        assert!(crate::recursos::texto("css/base.css").contains("window, dialog"));
+        assert!(crate::recursos::texto("css/base.css").contains("button:disabled"));
     }
 
     #[test]

@@ -1099,10 +1099,7 @@ pub(crate) fn set_dark(ui: &UiRc, dark: bool) {
 pub(crate) fn ir_para_linha(ui: &UiRc) {
     let Some(doc) = current_doc(ui) else { return };
     let parent = ui.borrow().window.clone();
-    let builder = gtk::Builder::new();
-    builder
-        .add_from_string(include_str!("../res/ui/ir-para-linha.ui"))
-        .expect("ir-para-linha.ui: erro ao carregar o diálogo");
+    let builder = crate::recursos::interface("ir-para-linha.ui");
     let doc = Rc::downgrade(&doc);
     let (win, entry) = entrada_modal(&parent, &builder, move |text| {
         if let Some(doc) = doc.upgrade()

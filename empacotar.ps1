@@ -88,7 +88,7 @@ foreach ($loc in @("pt", "pt_BR")) {
         Copy-Tree $src (Join-Path $dest "share\locale\$loc")
     }
 }
-Copy-Tree (Join-Path $root "aula\ui\res") (Join-Path $dest "res")
+Copy-Tree (Join-Path $root "aula\ui\res\styles") (Join-Path $dest "res\styles")
 # Modelos somente leitura. O instalador Windows copia para
 # Documentos\Expressa\exemplos os arquivos que ainda nao existem;
 # o que o aluno ja editou permanece.

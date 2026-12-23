@@ -22,9 +22,10 @@ pub(crate) fn editor_panes(
     bottom: &impl IsA<gtk::Widget>,
 ) -> Paned {
     // Use the production divider policy in the isolated layout tests.
+    recursos::registrar();
     let builder = gtk::Builder::new();
     builder
-        .add_objects_from_string(PRINCIPAL_UI, &["divisor_editor"])
+        .add_objects_from_resource("/dev/expressa/aula/ui/principal.ui", &["divisor_editor"])
         .unwrap();
     let pane: Paned = builder.object("divisor_editor").unwrap();
     pane.set_start_child(Some(editor));
@@ -223,10 +224,7 @@ pub(crate) fn set_local_project_path(ui: &UiRc, path: &std::path::Path) {
 /// Both handles come from the same tree. Project refreshes edit the submenu
 /// in place after the builder has been dropped.
 pub(crate) fn load_menubar() -> (gio::Menu, gio::Menu) {
-    let builder = gtk::Builder::new();
-    builder
-        .add_from_string(include_str!("../res/ui/menus.ui"))
-        .expect("menus.ui: erro ao carregar o menu principal");
+    let builder = crate::recursos::interface("menus.ui");
     let menu = |id: &str| {
         builder
             .object::<gio::Menu>(id)
@@ -423,7 +421,7 @@ pub(crate) fn data_dir() -> PathBuf {
         && let Some(dir) = exe.parent()
     {
         let bundled = dir.join("res");
-        if bundled.join("language-specs").is_dir() {
+        if bundled.join("styles").is_dir() {
             return bundled;
         }
         // Cargo runs the editor from the profile directory and tests from its
@@ -432,13 +430,13 @@ pub(crate) fn data_dir() -> PathBuf {
             .ancestors()
             .nth(3)
             .is_some_and(|profile| dir.starts_with(profile))
-            && checkout.join("language-specs").is_dir()
+            && checkout.join("styles").is_dir()
         {
             return checkout;
         }
     }
     let share = PathBuf::from("/usr/share/expressa-aula");
-    if share.join("language-specs").is_dir() {
+    if share.join("styles").is_dir() {
         return share;
     }
     checkout
@@ -512,13 +510,22 @@ pub(crate) fn prepare_runtime_prefix() {
 }
 
 pub(crate) fn language_manager() -> LanguageManager {
-    // GtkSourceView 5 search paths are the folders that *contain* *.lang
-    // files (e.g. .../language-specs), not the parent of that folder.
-    let lm = LanguageManager::default();
-    if let Some(path) = data_dir().join("language-specs").to_str() {
-        lm.prepend_search_path(path);
-    }
+    recursos::registrar();
+    let lm = LanguageManager::new();
+    lm.prepend_search_path("resource:///dev/expressa/aula/language-specs");
     lm
+}
+
+pub(crate) fn style_scheme_manager() -> sourceview5::StyleSchemeManager {
+    recursos::registrar();
+    let schemes = sourceview5::StyleSchemeManager::new();
+    // Resource URIs for style schemes were added in GtkSourceView 5.16.
+    if sourceview5::minor_version() >= 16 {
+        schemes.prepend_search_path("resource:///dev/expressa/aula/styles");
+    } else if let Some(path) = data_dir().join("styles").to_str() {
+        schemes.prepend_search_path(path);
+    }
+    schemes
 }
 
 thread_local! {
@@ -699,10 +706,7 @@ pub(crate) fn entrada_modal(
 }
 
 pub(crate) fn perguntar_linha(parent: &impl IsA<gtk::Window>, pergunta: &str) -> Option<String> {
-    let builder = gtk::Builder::new();
-    builder
-        .add_from_string(include_str!("../res/ui/perguntar-linha.ui"))
-        .expect("perguntar-linha.ui: erro ao carregar o diálogo");
+    let builder = crate::recursos::interface("perguntar-linha.ui");
     let label: Label = builder.object("pergunta").expect("pergunta: GtkLabel");
     let cancel: Button = builder.object("cancelar").expect("cancelar: GtkButton");
     let out = Rc::new(RefCell::new(None));

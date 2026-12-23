@@ -9,7 +9,6 @@ ROOT="${3:?package root required}"
 mkdir -p \
     "$ROOT/usr/bin" \
     "$ROOT/usr/share/expressa" \
-    "$ROOT/usr/share/expressa-aula/language-specs" \
     "$ROOT/usr/share/expressa-aula/styles" \
     "$ROOT/usr/share/gtksourceview-5/language-specs" \
     "$ROOT/usr/share/gtksourceview-5/styles" \
@@ -47,8 +46,6 @@ done
 find "$ROOT/usr/share/expressa/exemplos" -type d -name saida -prune -exec rm -rf {} +
 find "$ROOT/usr/share/expressa/exemplos" -name .expressa-grava -delete
 
-install -m0644 "$SRC/aula/ui/res/language-specs/expressa.lang" \
-    "$ROOT/usr/share/expressa-aula/language-specs/expressa.lang"
 install -m0644 "$SRC/aula/ui/res/language-specs/expressa.lang" \
     "$ROOT/usr/share/gtksourceview-5/language-specs/expressa.lang"
 install -m0644 "$SRC/aula/ui/res/styles/expressa-aula.xml" \

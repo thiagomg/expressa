@@ -10,6 +10,12 @@ IDE integrada para ser usada por alunos
 | `expressa-aula-server` | Repositório de arquivos: diretórios dos estudantes e local |
 | `expressa-aula` (`aula/ui`) | editor de texto: lista, Executar (F5) / Depurar (F6) no próprio processo |
 
+## Recursos incorporados ao Aula
+
+A compilação requer `glib-compile-resources` no PATH. No Ubuntu, a ferramenta vem em `libglib2.0-dev-bin`. O [build.rs](ui/build.rs) compila o [manifesto](ui/res/aula.gresource.xml) em um único GResource e o Aula o registra uma vez por processo. Ao criar uma interface, folha de estilos ou outro recurso, inclua seu caminho relativo a `aula/ui/res/` no manifesto. O projeto `aula.cmb` serve apenas para edição.
+
+O GtkBuilder carrega as interfaces de `/dev/expressa/aula/ui/`. Cada paleta CSS importa as regras compartilhadas do mesmo diretório. O GtkSourceView lê a gramática incorporada e, a partir da versão 5.16, também os esquemas do editor. Para versões anteriores, incluindo o Ubuntu 24.04, os pacotes mantêm uma cópia de `styles/` em disco.
+
 ## Editar a barra de menus
 
 Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache. O projeto usa GTK 4.10, a versão mínima do Aula, e referencia [menus.ui](ui/res/ui/menus.ui) por caminho relativo. O fluxo abaixo foi validado com o Cambalache 1.0.3.
@@ -17,7 +23,7 @@ Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache. O projeto usa GTK 4.10, a ver
 1. Na árvore de `menus.ui`, expanda o menu `principal` e escolha um submenu. Para experimentar, abra Ajuda e selecione Tutoriais.
 2. Edite a propriedade `label`. O sublinhado marca o mnemônico. Para mudar a ordem, arraste o item entre os filhos do mesmo submenu. Preserve `action` se o comando continuar o mesmo.
 3. Salve o projeto com Ctrl+S. Confira as alterações em `menus.ui` e `aula.cmb` e versione ambos quando modificados. O Cambalache 1.0.3 grava no projeto o SHA-256 do XML.
-4. Na raiz do repositório, rode `cargo run -p expressa-aula --locked` e confira o menu na janela. O [carregador](ui/src/shell.rs) incorpora o XML com `include_str!`, por isso é preciso recompilar depois de salvar. O Cambalache é opcional para compilar e executar.
+4. Na raiz do repositório, rode `cargo run -p expressa-aula --locked` e confira o menu na janela. Recompile depois de salvar para atualizar o XML incorporado ao executável. O Cambalache é opcional para compilar e executar.
 
 Mantenha os IDs `principal` e `remoto`. O submenu Remoto recebe os projetos em tempo de execução. Os atributos `target` selecionam o tema e `accel` indica o atalho exibido. Os comandos e atalhos efetivos ficam em Rust.
 

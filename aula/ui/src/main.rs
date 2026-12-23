@@ -49,6 +49,7 @@ mod principal_tests;
 mod projeto;
 mod projetos_menu;
 mod recuperacao;
+mod recursos;
 #[cfg(test)]
 mod responsiveness_tests;
 mod rpc;
@@ -81,7 +82,7 @@ use gtk::{
     ScrolledWindow, TreeStore, TreeView, TreeViewColumn,
 };
 use sourceview5::prelude::*;
-use sourceview5::{SearchSettings, StyleSchemeManager};
+use sourceview5::SearchSettings;
 
 use console::Console;
 use docs::Doc;
@@ -233,10 +234,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
 
     let languages = language_manager();
     let lang_ok = languages.language("expressa").is_some();
-    let schemes = StyleSchemeManager::default();
-    if let Some(path) = data_dir().join("styles").to_str() {
-        schemes.prepend_search_path(path);
-    }
+    let schemes = style_scheme_manager();
     let search_settings = SearchSettings::new();
     search_settings.set_wrap_around(true);
 

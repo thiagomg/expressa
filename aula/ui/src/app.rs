@@ -46,18 +46,12 @@ pub(crate) struct BarraExec {
     pub(crate) parar: Button,
 }
 
-pub(crate) const PRINCIPAL_UI: &str = include_str!("../res/ui/principal.ui");
-
 /// Only needed while wiring the window. Ui retains the live widgets.
 pub(crate) struct Principal(gtk::Builder);
 
 impl Principal {
     pub(crate) fn load() -> Self {
-        let builder = gtk::Builder::new();
-        builder
-            .add_from_string(PRINCIPAL_UI)
-            .expect("principal.ui: erro ao carregar a janela");
-        Self(builder)
+        Self(crate::recursos::interface("principal.ui"))
     }
 
     pub(crate) fn get<T: IsA<glib::Object>>(&self, id: &str) -> T {

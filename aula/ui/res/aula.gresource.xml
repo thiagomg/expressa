@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/dev/expressa/aula">
+    <file>ui/principal.ui</file>
+    <file>ui/menus.ui</file>
+    <file>ui/ir-para-linha.ui</file>
+    <file>ui/perguntar-linha.ui</file>
+    <file>ui/preferencias.ui</file>
+    <file>css/claro.css</file>
+    <file>css/escuro.css</file>
+    <file>css/base.css</file>
+    <file>css/componentes.css</file>
+    <file>language-specs/expressa.lang</file>
+    <file>styles/expressa-aula.xml</file>
+    <file>styles/expressa-aula-dark.xml</file>
+  </gresource>
+</gresources>

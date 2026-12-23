@@ -84,7 +84,7 @@ if "$bundle_libraries"; then
   bundle_args+=(-x "$macos/gdk-pixbuf-query-loaders")
 fi
 
-ditto aula/ui/res "$resources/res"
+ditto aula/ui/res/styles "$resources/res/styles"
 install -m 0644 res/expressa-2.icns "$resources/expressa-2.icns"
 ditto exemplos "$resources/exemplos"
 ditto docs/tutoriais "$resources/docs/tutoriais"
