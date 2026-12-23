@@ -7,4 +7,5 @@
   <ui filename="perguntar-linha.ui" sha256="5a1c225780d33f7094fcf34fb9d4842b59fb5cbc3b3bee89b7a19606020d6f72"/>
   <ui filename="preferencias.ui" sha256="67a6c9de2bc4ab186ab382466aa979efa8752702dcf53ccd48153a4b2ad11caa"/>
   <ui filename="principal.ui" sha256="1293efd4c9c3ead6e609577e840f12c18a101e79842491fa65e6ead85a800dba"/>
+  <ui template-class="ExpressaPainelBusca" filename="busca-projeto.ui" sha256="ccca52b0a10a9af353422025a5925e1a389d6fd861b1d5ee4bd87f36afc80e67"/>
 </cambalache-project>

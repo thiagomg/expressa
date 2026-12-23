@@ -55,6 +55,12 @@ O [carregador](ui/src/app.rs) encontra os controles pelo ID. Ao renomear um cont
 
 Nos divisores `GtkPaned`, mantenha os filhos nas propriedades `start-child` e `end-child`. Com elementos `<child>`, o GTK pode redefinir as opções de redimensionamento durante a montagem e deixar o editor com apenas um pixel de largura.
 
+## Editar a busca no projeto
+
+No Cambalache, abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [busca-projeto.ui](ui/res/ui/busca-projeto.ui) → `ExpressaPainelBusca`. Esse é o painel de Ctrl+Shift+F. A barra de busca de Ctrl+F fica em `principal.ui`.
+
+O template define os controles e seus sinais. Ao renomear um controle ou o destino de um sinal, atualize também o campo `#[template_child]` ou o método `#[template_callback]` correspondente em [busca_projeto.rs](ui/src/busca_projeto.rs). A lista de resultados é preenchida durante a busca. Recompile o Aula para incorporar o XML atualizado ao GResource.
+
 ## Editar os estilos
 
 As paletas [clara](ui/res/css/claro.css) e [escura](ui/res/css/escuro.css) definem as mesmas cores simbólicas. Para alterar uma cor, edite a paleta. Para mudar um seletor nos dois temas, edite [base.css](ui/res/css/base.css) ou [componentes.css](ui/res/css/componentes.css). As regras específicas dos componentes vêm por último.

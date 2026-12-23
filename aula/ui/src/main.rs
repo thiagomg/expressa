@@ -354,7 +354,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         bottom.prepend(&u.execucao.graficos.dock);
         let painel = &u.painel_inferior;
         if let Some(b) = &u.busca {
-            painel.append_page(&b.widget, Some(&Label::new(Some("Busca"))));
+            painel.append_page(b, Some(&Label::new(Some("Busca"))));
         }
         painel.append_page(&u.repl.widget, Some(&Label::new(Some("REPL"))));
         let repl_pagina = u.repl.widget.clone();

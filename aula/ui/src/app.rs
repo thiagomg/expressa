@@ -161,7 +161,7 @@ pub(crate) struct Ui {
     pub(crate) sync_window: Option<gtk::Window>,
     /// Below the editor: Saída (program output), Busca, REPL.
     pub(crate) painel_inferior: gtk::Notebook,
-    pub(crate) busca: Option<Rc<busca_projeto::PainelBusca>>,
+    pub(crate) busca: Option<busca_projeto::PainelBusca>,
     pub(crate) repl: Rc<painel_repl::PainelRepl>,
     pub(crate) ajuda: Rc<crate::ajuda::PainelAjuda>,
 }
