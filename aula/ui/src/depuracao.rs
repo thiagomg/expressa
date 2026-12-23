@@ -5,73 +5,83 @@ use std::sync::Arc;
 
 use crate::docs::Doc;
 use crate::*;
-use gtk::gio::prelude::*;
 use gtk::prelude::*;
-use gtk::{
-    Box as GtkBox, Button, CellRendererText, Label, Orientation, ScrolledWindow, TreeStore,
-    TreeView, TreeViewColumn,
-};
+use gtk::subclass::prelude::*;
+use gtk::{Box as GtkBox, Entry, Label, TemplateChild, TreeView};
 
-// ── Debugger panel ─────────────────────────────────────────────────────────
+mod imp {
+    use super::*;
 
-pub(crate) fn make_string_tree(store: &TreeStore, titles: &[&str]) -> TreeView {
-    let tree = TreeView::with_model(store);
-    tree.set_headers_visible(true);
-    for (i, title) in titles.iter().enumerate() {
-        let col = TreeViewColumn::new();
-        col.set_title(title);
-        col.set_resizable(true);
-        let cell = CellRendererText::new();
-        col.pack_start(&cell, true);
-        col.add_attribute(&cell, "text", i as i32);
-        tree.append_column(&col);
-    }
-    tree
-}
-
-pub(crate) fn make_debug_panel(ui: &UiRc) -> GtkBox {
-    let panel = GtkBox::new(Orientation::Vertical, 4);
-    panel.set_margin_start(4);
-    panel.set_margin_end(4);
-    panel.set_hexpand(false);
-    panel.set_vexpand(true);
-
-    let watch_row = GtkBox::new(Orientation::Horizontal, 4);
-    let lbl = Label::new(Some("Observar:"));
-    let btn_add = Button::with_label("+");
-    let btn_del = Button::with_label("−");
-    watch_row.append(&lbl);
-    watch_row.append(&ui.borrow().depuracao.watch_entry);
-    watch_row.append(&btn_add);
-    watch_row.append(&btn_del);
-    panel.append(&watch_row);
-
-    connect(&btn_add, ui, add_watch);
-    {
-        let ui_a = Rc::clone(ui);
-        ui.borrow()
-            .depuracao
-            .watch_entry
-            .connect_activate(move |_| add_watch(&ui_a));
+    #[derive(Default, gtk::CompositeTemplate)]
+    #[template(resource = "/dev/expressa/aula/ui/depuracao.ui")]
+    pub struct PainelDepuracao {
+        #[template_child]
+        pub(super) watch_entry: TemplateChild<Entry>,
+        #[template_child]
+        pub(super) watch_tree: TemplateChild<TreeView>,
+        #[template_child]
+        pub(super) vars_tree: TemplateChild<TreeView>,
+        #[template_child]
+        pub(super) stack_tree: TemplateChild<TreeView>,
+        pub(super) ui: std::cell::OnceCell<std::rc::Weak<std::cell::RefCell<Ui>>>,
     }
 
-    let u = ui.borrow();
-    let watch_tree = make_string_tree(&u.depuracao.watch_store, &["observado", "valor"]);
-    {
-        let ui_d = Rc::clone(ui);
-        let tree = watch_tree.clone();
-        btn_del.connect_clicked(move |_| remove_selected_watch(&ui_d, &tree));
+    #[glib::object_subclass]
+    impl ObjectSubclass for PainelDepuracao {
+        const NAME: &'static str = "ExpressaPainelDepuracao";
+        type Type = super::PainelDepuracao;
+        type ParentType = GtkBox;
+        fn class_init(klass: &mut Self::Class) {
+            klass.bind_template();
+            klass.bind_template_callbacks();
+        }
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
     }
-    let vars_tree = make_string_tree(&u.depuracao.vars_store, &["onde", "nome", "valor"]);
-    let stack_tree = make_string_tree(&u.depuracao.stack_store, &["função", "linha"]);
-    drop(u);
-    {
-        let ui_s = Rc::clone(ui);
-        stack_tree.connect_row_activated(move |tree, path, _col| {
-            let Some(model) = tree.model() else { return };
-            let Ok(store) = model.downcast::<TreeStore>() else {
+
+    impl ObjectImpl for PainelDepuracao {
+        fn dispose(&self) {
+            self.dispose_template();
+        }
+    }
+    impl WidgetImpl for PainelDepuracao {}
+    impl BoxImpl for PainelDepuracao {}
+
+    #[gtk::template_callbacks]
+    impl PainelDepuracao {
+        fn ui(&self) -> Option<UiRc> {
+            self.ui.get()?.upgrade()
+        }
+
+        #[template_callback]
+        fn add_watch(&self) {
+            let Some(ui) = self.ui() else { return };
+            let name = self.watch_entry.text().trim().to_string();
+            if name.is_empty() {
                 return;
-            };
+            }
+            {
+                let mut u = ui.borrow_mut();
+                if !u.depuracao.watches.contains(&name) {
+                    u.depuracao.watches.push(name);
+                }
+            }
+            self.watch_entry.set_text("");
+            refresh_watch_values(&ui, &[]);
+        }
+
+        #[template_callback]
+        fn remove_watch(&self) {
+            if let Some(ui) = self.ui() {
+                remove_selected_watch(&ui, &self.watch_tree);
+            }
+        }
+
+        #[template_callback]
+        fn activate_frame(&self, path: &gtk::TreePath, _column: Option<&gtk::TreeViewColumn>) {
+            let Some(ui) = self.ui() else { return };
+            let store = ui.borrow().depuracao.stack_store.clone();
             let Some(iter) = store.iter(path) else { return };
             let loc: String = store.get(&iter, 1);
             if let Some((file, line)) = loc.rsplit_once(':').and_then(|(f, n)| {
@@ -80,55 +90,42 @@ pub(crate) fn make_debug_panel(ui: &UiRc) -> GtkBox {
                     .filter(|l| *l > 0)
                     .map(|l| (f.to_string(), l))
             }) {
-                if ui_s
+                if ui
                     .borrow()
                     .execucao
                     .run
                     .as_ref()
                     .is_some_and(|run| run.paused.is_some() && !run.stopping)
                 {
-                    if !show_running_source(&ui_s, &file, line, false) {
-                        set_status(&ui_s, "fonte desta execução não está disponível");
+                    if !show_running_source(&ui, &file, line, false) {
+                        set_status(&ui, "fonte desta execução não está disponível");
                     }
                 } else {
-                    navigate_execution_error(&ui_s, &file, line, false);
+                    navigate_execution_error(&ui, &file, line, false);
                 }
             }
-        });
-    }
-
-    panel.append(&Label::new(Some(
-        "Observados (ficam visíveis a cada passo)",
-    )));
-    panel.append(&scroll_tree(&watch_tree, 40));
-    panel.append(&Label::new(Some("Variáveis")));
-    panel.append(&scroll_tree(&vars_tree, 40));
-    panel.append(&Label::new(Some("Pilha")));
-    panel.append(&scroll_tree(&stack_tree, 40));
-    panel
-}
-
-pub(crate) fn scroll_tree(tree: &TreeView, min_h: i32) -> ScrolledWindow {
-    ScrolledWindow::builder()
-        .min_content_height(min_h)
-        .vexpand(true)
-        .child(tree)
-        .build()
-}
-
-pub(crate) fn add_watch(ui: &UiRc) {
-    let name = ui.borrow().depuracao.watch_entry.text().trim().to_string();
-    if name.is_empty() {
-        return;
-    }
-    {
-        let mut u = ui.borrow_mut();
-        if !u.depuracao.watches.iter().any(|w| w == &name) {
-            u.depuracao.watches.push(name);
         }
-        u.depuracao.watch_entry.set_text("");
     }
-    refresh_watch_values(ui, &[]);
+}
+
+glib::wrapper! {
+    pub struct PainelDepuracao(ObjectSubclass<imp::PainelDepuracao>)
+        @extends GtkBox, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
+}
+
+impl PainelDepuracao {
+    pub(crate) fn new(ui: &UiRc) -> Self {
+        crate::recursos::registrar();
+        let panel: Self = glib::Object::new();
+        let imp = panel.imp();
+        imp.ui.set(Rc::downgrade(ui)).unwrap();
+        let u = ui.borrow();
+        imp.watch_tree.set_model(Some(&u.depuracao.watch_store));
+        imp.vars_tree.set_model(Some(&u.depuracao.vars_store));
+        imp.stack_tree.set_model(Some(&u.depuracao.stack_store));
+        panel
+    }
 }
 
 fn remove_selected_watch(ui: &UiRc, tree: &TreeView) {

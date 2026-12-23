@@ -244,9 +244,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     let stack_store = TreeStore::new(&[glib::Type::STRING, glib::Type::STRING]);
     #[allow(deprecated)]
     let watch_store = TreeStore::new(&[glib::Type::STRING, glib::Type::STRING]);
-    let watch_entry = Entry::builder()
-        .placeholder_text("nome da variável")
-        .build();
 
     let console = Rc::new(Console::new());
     let graficos = cartesiano::Painel::new();
@@ -260,7 +257,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
             vars_store,
             stack_store,
             watch_store,
-            watch_entry,
             barra_exec: layout.run_bar(),
         },
         execucao: Execucao {
@@ -342,8 +338,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     let split: Paned = layout.get("divisor_depurador");
     let workspace: Paned = layout.get("divisor_ajuda");
     let editor_split: Paned = layout.get("divisor_editor");
-    let debug_panel = make_debug_panel(&ui);
-    debug_panel.set_hexpand(false);
+    let debug_panel = PainelDepuracao::new(&ui);
     split.set_end_child(Some(&debug_panel));
 
     {
@@ -378,7 +373,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         &win,
         &ui,
         &file_scroll,
-        &debug_panel,
+        debug_panel.upcast_ref(),
         &args_row,
         &bottom,
     );

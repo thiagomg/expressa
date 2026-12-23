@@ -10,4 +10,5 @@
   <ui template-class="ExpressaPainelBusca" filename="busca-projeto.ui" sha256="ccca52b0a10a9af353422025a5925e1a389d6fd861b1d5ee4bd87f36afc80e67"/>
   <ui template-class="ExpressaPainelAjuda" filename="ajuda.ui" sha256="ef82e3c270720d876fa45cdb622c115b793e3a1e4dab7b0750a1bd943785a0b4"/>
   <ui template-class="ExpressaPainelRepl" filename="repl.ui" sha256="8d307c293524e8f945af8100b9f6f338044373e0cd74b62f18717e8d021bc8b4"/>
+  <ui template-class="ExpressaPainelDepuracao" filename="depuracao.ui" sha256="72819c51282e9f1c460ed10cd5b1daaa49391d7744f2f2db265aae4c4a084ca5"/>
 </cambalache-project>

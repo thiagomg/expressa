@@ -79,7 +79,6 @@ pub(crate) struct Depuracao {
     pub(crate) vars_store: TreeStore,
     pub(crate) stack_store: TreeStore,
     pub(crate) watch_store: TreeStore,
-    pub(crate) watch_entry: Entry,
     pub(crate) barra_exec: BarraExec,
 }
 

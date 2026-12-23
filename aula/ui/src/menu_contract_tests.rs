@@ -185,7 +185,7 @@ fn installed_actions_follow_theme_panels_and_debugger() {
             let u = ui.borrow();
             [
                 ("mostrar-arquivos", u.tree.clone().upcast()),
-                ("mostrar-painel", u.depuracao.watch_entry.clone().upcast()),
+                ("mostrar-painel", gtk_test::child(win.upcast_ref(), "watch_entry")),
                 ("mostrar-inferior", u.painel_inferior.clone().upcast()),
                 ("mostrar-argumentos", u.execucao.args_entry.clone().upcast()),
             ]
