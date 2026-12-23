@@ -88,7 +88,7 @@ use docs::Doc;
 #[cfg(test)]
 use exec::Workspace;
 use execution_state::{Event as ExecutionEvent, ExecutionState};
-use prefs::{FontCss, Prefs, ThemeCss, expand_tilde, path_for_display};
+use prefs::{Prefs, ThemeCss, expand_tilde, path_for_display};
 use store::Files;
 
 const APP_TITLE: &str = concat!("Expressa Aula ", env!("CARGO_PKG_VERSION"));
@@ -204,8 +204,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
 
     let theme_css = ThemeCss::install();
     theme_css.apply(prefs.dark);
-    let font_css = FontCss::install();
-    font_css.apply(&prefs);
+    theme_css.apply_font(&prefs);
 
     let layout = Principal::load();
     let win: ApplicationWindow = layout.get("janela");
@@ -308,7 +307,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         languages,
         schemes,
         prefs,
-        font_css,
         theme_css,
         help: None,
         closing: std::cell::Cell::new(false),
@@ -349,7 +347,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     let debug_panel = make_debug_panel(&ui);
     debug_panel.set_hexpand(false);
     split.set_end_child(Some(&debug_panel));
-    install_css();
 
     {
         let u = ui.borrow();

@@ -1,0 +1,12 @@
+@define-color aula_bg #24242c;
+@define-color aula_fg #e4e2ea;
+@define-color aula_view #1e1e24;
+@define-color aula_view_fg #e4e2ea;
+@define-color aula_btn #2e2e38;
+@define-color aula_hover #3a3a46;
+@define-color aula_sel #3d4f74;
+@define-color aula_border #3a3a44;
+@define-color aula_accent #7ee08a;
+@define-color aula_popup #2a2a32;
+@define-color aula_sel_fg #ffffff;
+@define-color aula_shadow alpha(black, 0.35);

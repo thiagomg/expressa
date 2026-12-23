@@ -22,7 +22,7 @@ use crate::execution_state::ExecutionState;
 use crate::janela_graf;
 use crate::operations;
 use crate::painel_repl;
-use crate::prefs::{FontCss, Prefs, ThemeCss};
+use crate::prefs::{Prefs, ThemeCss};
 use crate::store::Files;
 
 pub(crate) const APP_ID: &str = "dev.expressa.aula";
@@ -140,7 +140,6 @@ pub(crate) struct Ui {
     pub(crate) languages: LanguageManager,
     pub(crate) schemes: StyleSchemeManager,
     pub(crate) prefs: Prefs,
-    pub(crate) font_css: FontCss,
     pub(crate) theme_css: ThemeCss,
     pub(crate) help: Option<Rc<Help>>,
     /// Unsaved changes were handled: the window may close now.

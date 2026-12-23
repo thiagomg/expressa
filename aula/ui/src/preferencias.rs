@@ -87,7 +87,7 @@ pub(crate) fn mostrar(ui: &UiRc) {
             };
             let mut u = ui.borrow_mut();
             u.prefs.font_family.clone_from(name);
-            u.font_css.apply(&u.prefs);
+            u.theme_css.apply_font(&u.prefs);
             u.prefs.save();
         }
     ));
@@ -97,7 +97,7 @@ pub(crate) fn mostrar(ui: &UiRc) {
         move |spin| {
             let mut u = ui.borrow_mut();
             u.prefs.font_size = spin.value_as_int() as u32;
-            u.font_css.apply(&u.prefs);
+            u.theme_css.apply_font(&u.prefs);
             u.prefs.save();
         }
     ));

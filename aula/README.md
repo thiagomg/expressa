@@ -49,6 +49,12 @@ O [carregador](ui/src/app.rs) encontra os controles pelo ID. Ao renomear um cont
 
 Nos divisores `GtkPaned`, mantenha os filhos nas propriedades `start-child` e `end-child`. Com elementos `<child>`, o GTK pode redefinir as opções de redimensionamento durante a montagem e deixar o editor com apenas um pixel de largura.
 
+## Editar os estilos
+
+As paletas [clara](ui/res/css/claro.css) e [escura](ui/res/css/escuro.css) definem as mesmas cores simbólicas. Para alterar uma cor, edite a paleta. Para mudar um seletor nos dois temas, edite [base.css](ui/res/css/base.css) ou [componentes.css](ui/res/css/componentes.css). As regras específicas dos componentes vêm por último.
+
+O Aula incorpora os arquivos ao compilar. Recompile para ver as mudanças. A família da fonte e o tamanho usado pelo zoom vêm das preferências e têm prioridade sobre essas regras. Para verificar os temas com uma tela virtual, execute `xvfb-run -a cargo test -p expressa-aula --locked app_theme_controls`.
+
 ## Layout no disco
 
 ```text
