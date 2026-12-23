@@ -53,7 +53,7 @@ pub(crate) fn fechar_janelas_filhas(ui: &UiRc) {
 pub(crate) fn open_ajuda(ui: &UiRc) {
     let (panel, focus) = {
         let u = ui.borrow();
-        (Rc::clone(&u.ajuda), gtk::prelude::GtkWindowExt::focus(&u.window))
+        (u.ajuda.clone(), gtk::prelude::GtkWindowExt::focus(&u.window))
     };
     panel.open(focus.as_ref());
 }

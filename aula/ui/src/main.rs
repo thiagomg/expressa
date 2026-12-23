@@ -350,7 +350,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         let u = ui.borrow();
         file_scroll.set_child(Some(&u.tree));
         output_scroll.set_child(Some(&u.execucao.console.view));
-        workspace.set_end_child(Some(&u.ajuda.widget));
+        workspace.set_end_child(Some(&u.ajuda));
         bottom.prepend(&u.execucao.graficos.dock);
         let painel = &u.painel_inferior;
         if let Some(b) = &u.busca {

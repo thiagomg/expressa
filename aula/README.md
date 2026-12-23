@@ -61,6 +61,12 @@ No Cambalache, abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [busca-projeto.ui
 
 O template define os controles e seus sinais. Ao renomear um controle ou o destino de um sinal, atualize também o campo `#[template_child]` ou o método `#[template_callback]` correspondente em [busca_projeto.rs](ui/src/busca_projeto.rs). A lista de resultados é preenchida durante a busca. Recompile o Aula para incorporar o XML atualizado ao GResource.
 
+## Editar o painel de ajuda
+
+No Cambalache, abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [ajuda.ui](ui/res/ui/ajuda.ui) → `ExpressaPainelAjuda`. O template define a busca de funções nativas, a lista, os detalhes e os botões de copiar e fechar. O painel começa oculto.
+
+O [código do painel](ui/src/ajuda.rs) cria as linhas de resultados, preenche os detalhes e controla os atalhos Esc, ↑ e ↓. Os rótulos de acessibilidade da busca e do botão de fechar também ficam em Rust porque o Cambalache 1.0.3 os remove ao salvar o XML.
+
 ## Editar os estilos
 
 As paletas [clara](ui/res/css/claro.css) e [escura](ui/res/css/escuro.css) definem as mesmas cores simbólicas. Para alterar uma cor, edite a paleta. Para mudar um seletor nos dois temas, edite [base.css](ui/res/css/base.css) ou [componentes.css](ui/res/css/componentes.css). As regras específicas dos componentes vêm por último.
