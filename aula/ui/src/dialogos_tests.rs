@@ -121,6 +121,54 @@ fn text_prompt_keeps_input_on_accept_only_and_releases_the_window() {
     });
 }
 
+#[test]
+fn servidor_remoto_devolve_os_campos_apenas_ao_confirmar() {
+    gtk_test::run(|| {
+        let (ui, _dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.present();
+        for action in ["conectar", "enter", "cancelar", "close"] {
+            let parent = win.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            glib::idle_add_local_once(move || {
+                let dialog = dialog_for(&parent);
+                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let endereco = control::<Entry>(&dialog, "endereco");
+                    let aluno = control::<Entry>(&dialog, "aluno");
+                    assert!(dialog.is_modal());
+                    assert_eq!(endereco.text(), "http://localhost:50051");
+                    assert_eq!(aluno.text(), "ana");
+                    let focus = GtkWindowExt::focus(&dialog).unwrap();
+                    assert!(
+                        focus == *endereco.upcast_ref::<gtk::Widget>()
+                            || focus.is_ancestor(&endereco)
+                    );
+                    endereco.set_text("http://servidor:50051");
+                    aluno.set_text("bia");
+                    respond(&dialog, &aluno, action);
+                    dialog.downgrade()
+                }));
+                if result.is_err() {
+                    dialog.close();
+                }
+                tx.send(result).unwrap();
+            });
+            let answer = perguntar_servidor(&win, "http://localhost:50051", "ana");
+            let weak = rx
+                .try_recv()
+                .unwrap()
+                .unwrap_or_else(|err| std::panic::resume_unwind(err));
+            assert_eq!(
+                answer,
+                matches!(action, "conectar" | "enter")
+                    .then(|| ("http://servidor:50051".into(), "bia".into()))
+            );
+            spin_until(|| weak.upgrade().is_none());
+        }
+        dispose(&ui);
+    });
+}
+
 fn selected_font(family: &gtk::DropDown) -> String {
     family
         .selected_item()

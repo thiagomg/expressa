@@ -14,7 +14,7 @@ use crate::*;
 use gtk::gio::prelude::*;
 use gtk::glib;
 use gtk::prelude::*;
-use gtk::{Box as GtkBox, Button, Entry, Label, Orientation, TreeViewColumn};
+use gtk::{Button, Entry, Label, TreeViewColumn};
 
 // ── Project and file tree ──────────────────────────────────────────────────
 
@@ -620,80 +620,45 @@ pub(crate) fn perguntar_servidor(
     url: &str,
     aluno: &str,
 ) -> Option<(String, String)> {
-    let dialog = gtk::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title("Servidor remoto")
-        .default_width(460)
-        .build();
-    let v = GtkBox::new(Orientation::Vertical, 10);
-    v.set_margin_start(16);
-    v.set_margin_end(16);
-    v.set_margin_top(16);
-    v.set_margin_bottom(16);
-    let info = Label::new(Some(
-        "Depois de conectar, escolha um dos seus projetos ou crie um novo.",
-    ));
-    info.set_wrap(true);
-    info.set_xalign(0.0);
-    let url_entry = Entry::builder().text(url).hexpand(true).build();
-    let aluno_entry = Entry::builder().text(aluno).hexpand(true).build();
-    let buttons = GtkBox::new(Orientation::Horizontal, 8);
-    buttons.set_halign(gtk::Align::End);
-    let cancel = Button::with_label("Cancelar");
-    let ok = Button::with_label("Conectar");
-    ok.add_css_class("suggested-action");
-    buttons.append(&cancel);
-    buttons.append(&ok);
-    v.append(&info);
-    v.append(&Label::new(Some("endereço:")));
-    v.append(&url_entry);
-    v.append(&Label::new(Some("aluno:")));
-    v.append(&aluno_entry);
-    v.append(&buttons);
-    dialog.set_child(Some(&v));
+    let builder = crate::recursos::interface("servidor-remoto.ui");
+    let dialog: gtk::Window = builder.object("janela").expect("janela: GtkWindow");
+    let endereco: Entry = builder.object("endereco").expect("endereco: GtkEntry");
+    let estudante: Entry = builder.object("aluno").expect("aluno: GtkEntry");
+    let conectar: Button = builder.object("conectar").expect("conectar: GtkButton");
+    let cancelar: Button = builder.object("cancelar").expect("cancelar: GtkButton");
+    dialog.set_transient_for(Some(parent));
+    endereco.set_text(url);
+    estudante.set_text(aluno);
 
-    let loop_ = glib::MainLoop::new(None, false);
-    let out = Rc::new(RefCell::new(None::<(String, String)>));
-    let accept = Rc::new({
-        let loop_q = loop_.clone();
-        let out_q = Rc::clone(&out);
-        let url_q = url_entry.clone();
-        let aluno_q = aluno_entry.clone();
-        let dialog_q = dialog.clone();
-        move || {
-            *out_q.borrow_mut() = Some((url_q.text().to_string(), aluno_q.text().to_string()));
-            dialog_q.close();
-            loop_q.quit();
+    let confirmado = Rc::new(std::cell::Cell::new(false));
+    conectar.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        #[strong]
+        confirmado,
+        move |_| {
+            confirmado.set(true);
+            dialog.close();
         }
+    ));
+    estudante.connect_activate(move |_| conectar.emit_clicked());
+    cancelar.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| dialog.close()
+    ));
+    let loop_ = glib::MainLoop::new(None, false);
+    let quit = loop_.clone();
+    dialog.connect_close_request(move |_| {
+        quit.quit();
+        glib::Propagation::Proceed
     });
-    {
-        let accept = Rc::clone(&accept);
-        ok.connect_clicked(move |_| accept());
-    }
-    {
-        let accept = Rc::clone(&accept);
-        aluno_entry.connect_activate(move |_| accept());
-    }
-    {
-        let loop_c = loop_.clone();
-        let dialog_c = dialog.clone();
-        cancel.connect_clicked(move |_| {
-            dialog_c.close();
-            loop_c.quit();
-        });
-    }
-    {
-        let loop_c = loop_.clone();
-        dialog.connect_close_request(move |_| {
-            loop_c.quit();
-            glib::Propagation::Proceed
-        });
-    }
     dialog.present();
-    url_entry.grab_focus();
+    endereco.grab_focus();
     loop_.run();
-    out.borrow_mut().take()
+    confirmado
+        .get()
+        .then(|| (endereco.text().to_string(), estudante.text().to_string()))
 }
 
 /// Runs `trabalho` (network, disk) on a worker thread and `depois` back on
