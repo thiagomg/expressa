@@ -253,3 +253,29 @@ fn preferencias_follow_the_menu_editor_and_console() {
         dispose(&ui);
     });
 }
+
+#[test]
+fn closed_editors_release_views_and_buffers() {
+    gtk_test::run(|| {
+        let (ui, _dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.present();
+        let first = open_doc(&ui, None, "1");
+        let mut closed = Vec::new();
+        for i in 0..100 {
+            let doc = open_doc(&ui, None, "escreva(1)\n");
+            spin_until(|| doc.view.width() > 0);
+            if i % 2 == 0 {
+                switch_to(&ui, &first);
+            }
+            closed.push((doc.view.downgrade(), doc.buffer.downgrade()));
+            remove_tab(&ui, &doc);
+        }
+        spin_until(|| {
+            closed
+                .iter()
+                .all(|(v, b)| v.upgrade().is_none() && b.upgrade().is_none())
+        });
+        dispose(&ui);
+    });
+}
