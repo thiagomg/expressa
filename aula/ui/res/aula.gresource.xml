@@ -4,6 +4,7 @@
     <file>ui/principal.ui</file>
     <file>ui/busca-projeto.ui</file>
     <file>ui/ajuda.ui</file>
+    <file>ui/repl.ui</file>
     <file>ui/menus.ui</file>
     <file>ui/ir-para-linha.ui</file>
     <file>ui/perguntar-linha.ui</file>

@@ -356,16 +356,15 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         if let Some(b) = &u.busca {
             painel.append_page(b, Some(&Label::new(Some("Busca"))));
         }
-        painel.append_page(&u.repl.widget, Some(&Label::new(Some("REPL"))));
-        let repl_pagina = u.repl.widget.clone();
-        let repl = Rc::clone(&u.repl);
+        painel.append_page(&u.repl, Some(&Label::new(Some("REPL"))));
+        let repl = u.repl.clone();
         painel.connect_switch_page(move |_, widget, _| {
-            if widget == repl_pagina.upcast_ref::<gtk::Widget>() {
+            if widget == repl.upcast_ref::<gtk::Widget>() {
                 repl.garantir();
-                let repl = Rc::downgrade(&repl);
+                let repl = repl.downgrade();
                 glib::idle_add_local_once(move || {
                     if let Some(repl) = repl.upgrade()
-                        && repl.widget.is_mapped()
+                        && repl.is_mapped()
                     {
                         repl.focar();
                     }
@@ -610,7 +609,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         ui.borrow().tree.add_controller(del);
     }
     {
-        let repl = Rc::downgrade(&ui.borrow().repl);
+        let repl = ui.borrow().repl.downgrade();
         let weak = Rc::downgrade(&ui);
         win.connect_unrealize(move |_| {
             if let Some(ui) = weak.upgrade() {

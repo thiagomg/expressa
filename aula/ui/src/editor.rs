@@ -1142,7 +1142,7 @@ pub(crate) fn buscar_no_projeto(ui: &UiRc) {
 
 pub(crate) fn mostrar_repl(ui: &UiRc) {
     mostrar_pagina_inferior(ui, PaginaInferior::Repl);
-    let repl = Rc::clone(&ui.borrow().repl);
+    let repl = ui.borrow().repl.clone();
     repl.garantir();
     repl.focar();
 }

@@ -162,7 +162,7 @@ pub(crate) struct Ui {
     /// Below the editor: Saída (program output), Busca, REPL.
     pub(crate) painel_inferior: gtk::Notebook,
     pub(crate) busca: Option<busca_projeto::PainelBusca>,
-    pub(crate) repl: Rc<painel_repl::PainelRepl>,
+    pub(crate) repl: painel_repl::PainelRepl,
     pub(crate) ajuda: crate::ajuda::PainelAjuda,
 }
 

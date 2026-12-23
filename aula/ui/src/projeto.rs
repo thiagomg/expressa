@@ -573,7 +573,7 @@ pub(crate) fn finish_open(ui: &UiRc) {
             Files::Local(pasta) => Some(pasta.clone()),
             _ => None,
         };
-        (Rc::clone(&u.repl), diretorio)
+        (u.repl.clone(), diretorio)
     };
     repl.definir_diretorio(diretorio);
     projetos_menu::rebuild(ui);

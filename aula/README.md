@@ -67,6 +67,10 @@ No Cambalache, abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [ajuda.ui](ui/res
 
 O [código do painel](ui/src/ajuda.rs) cria as linhas de resultados, preenche os detalhes e controla os atalhos Esc, ↑ e ↓. Os rótulos de acessibilidade da busca e do botão de fechar também ficam em Rust porque o Cambalache 1.0.3 os remove ao salvar o XML.
 
+## Editar o REPL
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [repl.ui](ui/res/ui/repl.ui) → `ExpressaPainelRepl`. O template contém a área de rolagem e os botões Parar, Limpar e Reiniciar. O Aula insere o console na área de rolagem e inicia o interpretador ao usar o REPL.
+
 ## Editar os estilos
 
 As paletas [clara](ui/res/css/claro.css) e [escura](ui/res/css/escuro.css) definem as mesmas cores simbólicas. Para alterar uma cor, edite a paleta. Para mudar um seletor nos dois temas, edite [base.css](ui/res/css/base.css) ou [componentes.css](ui/res/css/componentes.css). As regras específicas dos componentes vêm por último.
