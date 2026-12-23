@@ -75,6 +75,10 @@ Abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [repl.ui](ui/res/ui/repl.ui) →
 
 Abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [depuracao.ui](ui/res/ui/depuracao.ui) → `ExpressaPainelDepuracao`. O template define o campo de observação, os botões e as colunas de Observados, Variáveis e Pilha. Cada atributo `text` aponta para a coluna correspondente do modelo, preenchido em [depuracao.rs](ui/src/depuracao.rs) quando a execução pausa.
 
+## Editar a seleção de projetos remotos
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache e selecione [selecionar-projeto.ui](ui/res/ui/selecionar-projeto.ui) → `janela`. A lista é preenchida com os projetos do aluno ao abrir o diálogo.
+
 ## Editar os estilos
 
 As paletas [clara](ui/res/css/claro.css) e [escura](ui/res/css/escuro.css) definem as mesmas cores simbólicas. Para alterar uma cor, edite a paleta. Para mudar um seletor nos dois temas, edite [base.css](ui/res/css/base.css) ou [componentes.css](ui/res/css/componentes.css). As regras específicas dos componentes vêm por último.

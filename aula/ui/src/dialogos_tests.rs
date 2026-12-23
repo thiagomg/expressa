@@ -279,3 +279,85 @@ fn closed_editors_release_views_and_buffers() {
         dispose(&ui);
     });
 }
+
+#[test]
+fn selecionar_projeto_cria_abre_e_cancela() {
+    crate::gtk_test::run(|| {
+        use expressa_aula_proto::turma_server::TurmaServer;
+        let (ui, dir, _app) = crate::gtk_test::ui();
+        let parent = ui.borrow().window.clone();
+        parent.present();
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        listener.set_nonblocking(true).unwrap();
+        let aula = expressa_aula_server::Aula::new(dir.path().into());
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let server = std::thread::spawn(move || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            rt.block_on(async {
+                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                tonic::transport::Server::builder()
+                    .add_service(TurmaServer::new(aula))
+                    .serve_with_incoming_shutdown(
+                        tokio_stream::wrappers::TcpListenerStream::new(listener),
+                        async {
+                            let _ = stopped.await;
+                        },
+                    )
+                    .await
+                    .unwrap();
+            });
+        });
+        let rpc = std::sync::Arc::new(crate::rpc::Rpc::connect(&url).unwrap());
+        {
+            let chosen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+            let show = |projetos, atual: &str| {
+                let chosen = chosen.clone();
+                crate::escolher_projeto(
+                    &ui,
+                    &parent,
+                    rpc.clone(),
+                    "ana",
+                    projetos,
+                    atual,
+                    false,
+                    move |nome| chosen.borrow_mut().push(nome),
+                );
+                crate::gtk_test::dialog_for(&parent)
+            };
+            let dialog = show(vec![], "");
+            let abrir = crate::gtk_test::control::<gtk::Button>(&dialog, "abrir");
+            assert!(!abrir.is_sensitive());
+            let novo = crate::gtk_test::control::<gtk::Entry>(&dialog, "novo");
+            let aviso = crate::gtk_test::control::<gtk::Label>(&dialog, "aviso");
+            novo.set_text("nome inválido");
+            crate::gtk_test::control::<gtk::Button>(&dialog, "criar").emit_clicked();
+            assert!(aviso.text().contains("sem espaços"));
+            novo.set_text("aula-03");
+            novo.emit_activate();
+            crate::gtk_test::spin_until(|| abrir.is_sensitive());
+            assert!(aviso.text().contains("criado `aula-03`"));
+            assert!(
+                rpc.list_projects("ana")
+                    .unwrap()
+                    .contains(&"aula-03".to_string())
+            );
+            abrir.emit_clicked();
+            assert_eq!(chosen.borrow().as_slice(), ["aula-03"]);
+            let dialog = show(vec!["um".into(), "dois".into()], "dois");
+            let lista = crate::gtk_test::control::<gtk::ListBox>(&dialog, "lista");
+            assert_eq!(lista.selected_row().unwrap().index(), 1);
+            crate::gtk_test::control::<gtk::Button>(&dialog, "cancelar").emit_clicked();
+            assert!(!dialog.is_visible());
+            assert_eq!(chosen.borrow().len(), 1);
+        }
+        crate::gtk_test::dispose(&ui);
+        drop(rpc);
+        stop.send(()).unwrap();
+        server.join().unwrap();
+    });
+}

@@ -14,7 +14,7 @@ use crate::*;
 use gtk::gio::prelude::*;
 use gtk::glib;
 use gtk::prelude::*;
-use gtk::{Box as GtkBox, Button, Entry, Label, Orientation, ScrolledWindow, TreeViewColumn};
+use gtk::{Box as GtkBox, Button, Entry, Label, Orientation, TreeViewColumn};
 
 // ── Project and file tree ──────────────────────────────────────────────────
 
@@ -340,51 +340,16 @@ pub(crate) fn escolher_projeto(
     novo_projeto: bool,
     done: impl FnOnce(String) + 'static,
 ) {
-    let dialog = gtk::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title(format!("Projetos de {aluno}"))
-        .default_width(420)
-        .default_height(380)
-        .build();
-    let v = GtkBox::new(Orientation::Vertical, 10);
-    v.set_margin_start(16);
-    v.set_margin_end(16);
-    v.set_margin_top(16);
-    v.set_margin_bottom(16);
-    let info = Label::new(Some("Escolha um projeto ou crie um novo."));
-    info.set_xalign(0.0);
-    let lista = gtk::ListBox::new();
-    lista.set_selection_mode(gtk::SelectionMode::Single);
-    let rolagem = ScrolledWindow::builder()
-        .child(&lista)
-        .vexpand(true)
-        .min_content_height(160)
-        .build();
-    let novo = Entry::builder()
-        .placeholder_text("novo projeto (ex.: aula-03)")
-        .hexpand(true)
-        .build();
-    let criar = Button::with_label("Criar");
-    let linha_novo = GtkBox::new(Orientation::Horizontal, 8);
-    linha_novo.append(&novo);
-    linha_novo.append(&criar);
-    let aviso = Label::new(None);
-    aviso.set_xalign(0.0);
-    aviso.set_wrap(true);
-    let buttons = GtkBox::new(Orientation::Horizontal, 8);
-    buttons.set_halign(gtk::Align::End);
-    let cancelar = Button::with_label("Cancelar");
-    let abrir = Button::with_label("Abrir");
-    abrir.add_css_class("suggested-action");
-    buttons.append(&cancelar);
-    buttons.append(&abrir);
-    v.append(&info);
-    v.append(&rolagem);
-    v.append(&linha_novo);
-    v.append(&aviso);
-    v.append(&buttons);
-    dialog.set_child(Some(&v));
+    let builder = crate::recursos::interface("selecionar-projeto.ui");
+    let dialog: gtk::Window = builder.object("janela").expect("janela: GtkWindow");
+    let lista: gtk::ListBox = builder.object("lista").expect("lista: GtkListBox");
+    let novo: gtk::Entry = builder.object("novo").expect("novo: GtkEntry");
+    let criar: gtk::Button = builder.object("criar").expect("criar: GtkButton");
+    let aviso: gtk::Label = builder.object("aviso").expect("aviso: GtkLabel");
+    let cancelar: gtk::Button = builder.object("cancelar").expect("cancelar: GtkButton");
+    let abrir: gtk::Button = builder.object("abrir").expect("abrir: GtkButton");
+    dialog.set_transient_for(Some(parent));
+    dialog.set_title(Some(&format!("Projetos de {aluno}")));
 
     // Row i of `lista` is `nomes[i]`.
     let nomes = Rc::new(RefCell::new(Vec::<String>::new()));
@@ -423,11 +388,14 @@ pub(crate) fn escolher_projeto(
 
     let done: RefCell<Option<Box<dyn FnOnce(String)>>> = RefCell::new(Some(Box::new(done)));
     let escolher = Rc::new({
-        let lista = lista.clone();
+        let lista = lista.downgrade();
         let nomes = Rc::clone(&nomes);
-        let dialog = dialog.clone();
+        let dialog = dialog.downgrade();
         move || {
-            let Some(row) = lista.selected_row() else {
+            let Some(dialog) = dialog.upgrade() else {
+                return;
+            };
+            let Some(row) = lista.upgrade().and_then(|lista| lista.selected_row()) else {
                 return;
             };
             let Some(nome) = nomes.borrow().get(row.index() as usize).cloned() else {
@@ -450,13 +418,18 @@ pub(crate) fn escolher_projeto(
     }
 
     let criar_projeto = Rc::new({
-        let novo = novo.clone();
+        let novo = novo.downgrade();
         let aviso = aviso.clone();
         let aluno = aluno.to_string();
         let ui = Rc::clone(ui);
-        let criar = criar.clone();
-        let dialog = dialog.clone();
+        let criar = criar.downgrade();
+        let dialog = dialog.downgrade();
         move || {
+            let (Some(dialog), Some(criar), Some(novo)) =
+                (dialog.upgrade(), criar.upgrade(), novo.upgrade())
+            else {
+                return;
+            };
             if !can_change_project(&ui) || !criar.is_sensitive() {
                 return;
             }
@@ -505,10 +478,11 @@ pub(crate) fn escolher_projeto(
         criar.connect_clicked(move |_| criar_projeto());
     }
     novo.connect_activate(move |_| criar_projeto());
-    {
-        let dialog = dialog.clone();
-        cancelar.connect_clicked(move |_| dialog.close());
-    }
+    cancelar.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| dialog.close()
+    ));
     dialog.present();
     if vazio || novo_projeto {
         novo.grab_focus();

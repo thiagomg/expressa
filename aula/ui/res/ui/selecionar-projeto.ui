@@ -1,0 +1,79 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Created with Cambalache 1.0.3 -->
+<interface>
+  <!-- interface-name selecionar-projeto.ui -->
+  <requires lib="gtk" version="4.10"/>
+  <object class="GtkWindow" id="janela">
+    <property name="default-height">380</property>
+    <property name="default-width">420</property>
+    <property name="modal">true</property>
+    <child>
+      <object class="GtkBox">
+        <property name="margin-bottom">16</property>
+        <property name="margin-end">16</property>
+        <property name="margin-start">16</property>
+        <property name="margin-top">16</property>
+        <property name="orientation">vertical</property>
+        <property name="spacing">10</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">Escolha um projeto ou crie um novo.</property>
+            <property name="xalign">0</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkScrolledWindow">
+            <property name="min-content-height">160</property>
+            <property name="vexpand">true</property>
+            <child>
+              <object class="GtkListBox" id="lista">
+                <property name="selection-mode">single</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkEntry" id="novo">
+                <property name="hexpand">true</property>
+                <property name="placeholder-text">novo projeto (ex.: aula-03)</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="criar">
+                <property name="label">Criar</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="aviso">
+            <property name="wrap">true</property>
+            <property name="xalign">0</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="halign">end</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkButton" id="cancelar">
+                <property name="label">Cancelar</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="abrir">
+                <property name="label">Abrir</property>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>
