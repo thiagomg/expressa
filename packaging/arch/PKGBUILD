@@ -15,8 +15,11 @@ depends=('glibc' 'gcc-libs' 'gtk4' 'gtksourceview5' 'libx11'
 makedepends=('glib2-devel' 'cmake' 'protobuf' 'libxcursor' 'libxext' 'libxi'
              'libxinerama' 'libxkbcommon' 'libxrandr')
 # A receita local também aceita toolchains instaladas pelo rustup no PATH.
-if ! command -v cargo >/dev/null || ! command -v rustc >/dev/null; then
-    makedepends+=('rust')
+_rust_min="$(sed -n 's/^rust-version = "\([^"]*\)"/\1/p' "$_expressa_src/Cargo.toml" | head -n 1)"
+_rust_installed="$(rustc --version 2>/dev/null | cut -d ' ' -f 2 || true)"
+if ! command -v cargo >/dev/null || [[ -z "$_rust_installed" ]] ||
+    (( $(vercmp "$_rust_installed" "$_rust_min") < 0 )); then
+    makedepends+=("rust>=$_rust_min")
 fi
 
 _cargo_profile="${CARGO_PROFILE:-release}"

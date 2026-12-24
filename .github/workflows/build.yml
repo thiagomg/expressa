@@ -96,10 +96,13 @@ jobs:
             archlinux:base-devel bash -euo pipefail -c '
               pacman-key --init
               pacman-key --populate archlinux
-              pacman -Syu --noconfirm
+              pacman -Syu --noconfirm rustup
               useradd --create-home --uid "$BUILD_UID" --gid users builder
               printf "%s\n" "builder ALL=(root) NOPASSWD: /usr/bin/pacman" > /etc/sudoers.d/expressa-builder
               chmod 0440 /etc/sudoers.d/expressa-builder
+              rust_min=$(awk -F\" "/^rust-version = / {print \$2; exit}" Cargo.toml)
+              runuser -u builder -- rustup toolchain install "$rust_min" --profile minimal
+              runuser -u builder -- rustup default "$rust_min"
               runuser -u builder -- ./empacotar-arch.sh --syncdeps --noconfirm
             '
 
