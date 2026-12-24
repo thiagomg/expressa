@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Created with Cambalache 1.0.3 -->
+<interface>
+  <!-- interface-name comparar-conflito.ui -->
+  <requires lib="gtk" version="4.10"/>
+  <object class="GtkWindow" id="comparacao">
+    <property name="default-height">600</property>
+    <property name="default-width">960</property>
+    <property name="destroy-with-parent">true</property>
+    <property name="modal">true</property>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">6</property>
+        <child>
+          <object class="GtkPaned">
+            <property name="end-child">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">Arquivo salvo</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <child>
+                      <object class="GtkTextView" id="salvo">
+                        <property name="cursor-visible">false</property>
+                        <property name="editable">false</property>
+                        <property name="monospace">true</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </property>
+            <property name="orientation">horizontal</property>
+            <property name="position">480</property>
+            <property name="start-child">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">6</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">Sua aba (preservada)</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="hexpand">true</property>
+                    <property name="vexpand">true</property>
+                    <child>
+                      <object class="GtkTextView" id="aba">
+                        <property name="cursor-visible">false</property>
+                        <property name="editable">false</property>
+                        <property name="monospace">true</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="voltar">
+            <property name="label">Voltar às opções de conflito</property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>

@@ -14,4 +14,6 @@
   <ui filename="selecionar-projeto.ui" sha256="4fc018f3c270b504721c2015f0aed3d725a81a6af5623962abfd62edb86e615d"/>
   <ui filename="servidor-remoto.ui" sha256="992af20345987ec95d357d94ba052b524ba7c17a8c3ee690e27de48164b4a6c4"/>
   <ui filename="sincronizacao.ui" sha256="9b6d8ab59bca2a7b8b0166559b0e986686be93381e008e7955b9b11a089df223"/>
+  <ui filename="conflito.ui" sha256="22433a72fecab571fec8f0a3a4d35985624d4da62662bbab8b258a11f636fce1"/>
+  <ui filename="comparar-conflito.ui" sha256="390b3b006e693800be099cd88850b65f98f4113f7489e3ad691085eaf673c20b"/>
 </cambalache-project>
