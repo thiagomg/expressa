@@ -16,18 +16,29 @@ respected. Windows updates use [ReplaceFileW](https://learn.microsoft.com/en-us/
 to preserve the destination's DACL and named streams, with a native backup retained
 or restored on exceptional replacement errors.
 
-A directory `.expressa-save.lock` serializes cooperating save processes across
-replacement of the destination inode. A process-wide mutation guard also protects
-local editor rename/delete operations against its upload workers. The server
-serializes save, rename, and delete requests. Lock files persist intentionally;
-deleting a live lock file would let writers lock different inodes. These names and
-the `.expressa-save-` prefix are reserved and omitted from project listings.
+Each destination has a persistent advisory lock under `expressa/locks/` in the
+user's cache. Windows uses `%LOCALAPPDATA%`. Unix uses an absolute
+`$XDG_CACHE_HOME`, defaulting to `~/.cache` on Linux and `~/Library/Caches`
+on macOS. The lock ID hashes the cache location, canonical parent directory
+and destination name. It stays stable across creation and atomic replacement.
+Keep the cache available and writable, and do not clear it during saves.
+Processes using different caches or older versions do not share these locks.
 
-Temporary files are removed on ordinary failed writes through RAII. Crash leftovers
-are hidden from project listings and retained conservatively: blindly sweeping the
-reserved namespace could delete a retained Windows original or interrupted output.
-This is not a guarantee against arbitrary external writers that ignore the lock,
-directory replacement, or filesystems without the required locking/rename semantics.
+Local saves can overlap for different files. A process-wide write guard excludes
+saves during editor rename/delete operations. The server also serializes save,
+rename and delete requests. The legacy name `.expressa-save.lock` and the
+`.expressa-save-` prefix remain reserved and hidden from project listings.
+Local project scans, server startup and saves remove empty legacy lock files
+when an exclusive lock is available. Busy files are retried on later visits.
+Symlinks and nonempty files are preserved.
+
+Staging files stay beside the destination for atomic publication. Ordinary
+failures remove them through RAII. At startup the server tries the lock ID
+embedded in each staging filename and removes the file only if the existing
+lock is available. It leaves unrecognized files, legacy staging files and Windows
+recovery backups alone. External writers can still race the final check.
+Directory replacement and filesystems lacking locking or atomic rename
+semantics can also defeat coordination.
 
 Publication is the commit point. A directory synchronization or backup-cleanup
 failure after that point returns `Saved.warning`, not a false pre-commit error.

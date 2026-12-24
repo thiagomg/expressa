@@ -245,13 +245,7 @@ fn recusar_atalho(raiz: &Path, caminho: &Path) -> Result<(), Status> {
     Ok(())
 }
 
-/// Leftover save temps from a crash. The caller must already own the listen
-/// port: a second process that fails the bind never gets here, so it cannot
-/// delete a live save of the server that is listening. Each directory that
-/// still has a `.expressa-save-*` file is locked with `.expressa-save.lock`
-/// — the same advisory lock `storage::save` holds — before those files are
-/// removed. A directory whose lock is taken, or whose lock is a symlink, is
-/// left untouched. The walk does not follow symlinks, and the lock file stays.
+/// After binding the listen port, clean abandoned saves without following symlinks.
 pub fn limpar_sobras(root: &Path) -> std::io::Result<()> {
     let mut pilha = vec![root.to_path_buf()];
     while let Some(dir) = pilha.pop() {
@@ -263,7 +257,7 @@ pub fn limpar_sobras(root: &Path) -> std::io::Result<()> {
         if meta.file_type().is_symlink() || !meta.is_dir() {
             continue;
         }
-        let mut sobras = Vec::new();
+        storage::cleanup_legacy_lock(&dir);
         for entrada in fs::read_dir(&dir)? {
             let entrada = entrada?;
             let tipo = match entrada.file_type() {
@@ -278,86 +272,14 @@ pub fn limpar_sobras(root: &Path) -> std::io::Result<()> {
             if tipo.is_dir() {
                 pilha.push(caminho);
             } else if tipo.is_file()
-                && entrada
-                    .file_name()
-                    .to_str()
-                    .is_some_and(|nome| nome.starts_with(".expressa-save-"))
+                && let Err(e) = storage::cleanup_staging_file(&caminho)
+                && e.kind() != std::io::ErrorKind::NotFound
             {
-                sobras.push(caminho);
+                eprintln!("não apaguei {}: {e}", caminho.display());
             }
-        }
-        if !sobras.is_empty() {
-            apagar_sobras_com_trava(&dir, &sobras);
         }
     }
     Ok(())
-}
-
-/// Take `.expressa-save.lock` and only then remove temps. `try_lock` so a
-/// save that already holds the lock keeps its temporary file.
-fn apagar_sobras_com_trava(dir: &Path, sobras: &[PathBuf]) {
-    let trava = dir.join(".expressa-save.lock");
-    match fs::symlink_metadata(&trava) {
-        Ok(meta) if meta.file_type().is_symlink() => {
-            eprintln!("não limpei {}: a trava é um atalho", dir.display());
-            return;
-        }
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => {
-            eprintln!("não limpei {}: {e}", dir.display());
-            return;
-        }
-    }
-    let lock = match fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&trava)
-    {
-        Ok(lock) => lock,
-        Err(e) => {
-            eprintln!("não limpei {}: {e}", dir.display());
-            return;
-        }
-    };
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => {
-            eprintln!(
-                "não limpei {}: outro salvamento está com a trava",
-                dir.display()
-            );
-            return;
-        }
-        Err(std::fs::TryLockError::Error(e)) => {
-            eprintln!("não limpei {}: {e}", dir.display());
-            return;
-        }
-    }
-    for caminho in sobras {
-        let meta = match fs::symlink_metadata(caminho) {
-            Ok(meta) => meta,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => {
-                eprintln!("não apaguei {}: {e}", caminho.display());
-                continue;
-            }
-        };
-        if meta.file_type().is_symlink() || !meta.is_file() {
-            continue;
-        }
-        if caminho
-            .file_name()
-            .and_then(|nome| nome.to_str())
-            .is_some_and(|nome| nome.starts_with(".expressa-save-"))
-            && let Err(e) = fs::remove_file(caminho)
-        {
-            eprintln!("não apaguei {}: {e}", caminho.display());
-        }
-    }
-    let _ = lock.unlock();
 }
 
 /// Compare filesystem identities, including directories and case-only renames.
@@ -1273,7 +1195,7 @@ mod tests {
     }
 
     #[test]
-    fn limpar_sobras_apaga_temp_regular_e_nao_segue_atalho() {
+    fn limpar_sobras_preserva_desconhecidos_e_nao_segue_atalho() {
         let root =
             std::env::temp_dir().join(format!("expressa-aula-sobras-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
@@ -1281,28 +1203,13 @@ mod tests {
         fs::create_dir_all(&projeto).unwrap();
         let sobra = projeto.join(".expressa-save-orfao");
         fs::write(&sobra, b"temp").unwrap();
-        fs::write(projeto.join(".expressa-save.lock"), b"lock").unwrap();
-        fs::write(projeto.join("a.lep"), b"fica").unwrap();
+        let arquivo = projeto.join("a.lep");
+        storage::save(&arquivo, b"fica", &Expected::Missing).unwrap();
+        fs::write(projeto.join(".expressa-save.lock"), b"").unwrap();
         limpar_sobras(&root).unwrap();
-        assert!(!sobra.exists());
-        assert_eq!(fs::read(projeto.join("a.lep")).unwrap(), b"fica");
-        assert!(projeto.join(".expressa-save.lock").is_file());
-
-        let vivo = projeto.join(".expressa-save-vivo");
-        fs::write(&vivo, b"vivo").unwrap();
-        let trava = fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(projeto.join(".expressa-save.lock"))
-            .unwrap();
-        trava.lock().unwrap();
-        limpar_sobras(&root).unwrap();
-        assert_eq!(fs::read(&vivo).unwrap(), b"vivo");
-        trava.unlock().unwrap();
-        limpar_sobras(&root).unwrap();
-        assert!(!vivo.exists());
+        assert!(sobra.exists());
+        assert_eq!(fs::read(arquivo).unwrap(), b"fica");
+        assert!(!projeto.join(".expressa-save.lock").exists());
 
         #[cfg(unix)]
         {
