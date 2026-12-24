@@ -21,13 +21,24 @@ wait_window() {
     return 1
 }
 
+wait_closed() {
+    local id=$1 deadline=$((SECONDS + 5))
+    while xdotool getwindowname "$id" >/dev/null 2>&1; do
+        if (( SECONDS >= deadline )); then
+            echo "A janela $id continuou aberta" >&2
+            return 1
+        fi
+        sleep .02
+    done
+}
+
 sample() {
     sleep .5
     awk -v n="$1" '/^Rss:|^Anonymous:/ {print n, $1, $2, $3}' "/proc/$pid/smaps_rollup"
 }
 
 exercise() {
-    local binary=$1 theme=$2 pid main dialog deadline
+    local binary=$1 theme=$2 pid main dialog
     echo "Aula $binary tema=$theme"
     HOME=$(mktemp -d)
     export HOME
@@ -35,10 +46,29 @@ exercise() {
     printf 'escreva(1)\nescreva(2)\n' > "$HOME/projeto/aula.lep"
     printf 'pasta=%s/projeto\narquivo=aula.lep\nexemplos_perguntados=true\ntema=%s\n' \
         "$HOME" "$theme" > "$HOME/.config/expressa-aula/prefs"
+    printf 'escreva(42)\n' > "$HOME/projeto/segundo.lep"
     "$binary" &
     pid=$!
     main=$(wait_window '^aula.lep ')
     xdotool windowfocus --sync "$main"
+    if [[ $binary == /usr/bin/expressa-aula ]]; then
+        xdotool key ctrl+p
+        dialog=$(wait_window '^Abrir arquivo$')
+        xdotool windowfocus --sync "$dialog" key Escape
+        wait_closed "$dialog"
+        xdotool windowfocus --sync "$main" key ctrl+p
+        dialog=$(wait_window '^Abrir arquivo$')
+        xdotool windowfocus --sync "$dialog" type 'segundo'
+        xdotool key Return
+        wait_window '^segundo.lep ' >/dev/null
+        xdotool windowfocus --sync "$main" key ctrl+w
+        wait_window '^aula.lep ' >/dev/null
+        xdotool key ctrl+question
+        dialog=$(wait_window '^Atalhos do teclado$')
+        xdotool windowfocus --sync "$dialog" key Escape
+        wait_closed "$dialog"
+        xdotool windowfocus --sync "$main"
+    fi
     sample 0
     for ((i=1; i<=CYCLES; i++)); do
         xdotool key ctrl+n
@@ -46,14 +76,7 @@ exercise() {
         xdotool key ctrl+g
         dialog=$(wait_window '^Ir para linha$')
         xdotool windowfocus --sync "$dialog" key 2 Return
-        deadline=$((SECONDS + 5))
-        while xdotool getwindowname "$dialog" >/dev/null 2>&1; do
-            if (( SECONDS >= deadline )); then
-                echo "Ctrl+G não fechou após Enter" >&2
-                return 1
-            fi
-            sleep .02
-        done
+        wait_closed "$dialog"
         xdotool windowfocus --sync "$main" key ctrl+w
         wait_window '^aula.lep ' >/dev/null
         if (( i % 10 == 0 || i == CYCLES )); then sample "$i"; fi

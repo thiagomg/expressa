@@ -91,6 +91,10 @@ No [projeto do Cambalache](ui/res/ui/aula.cmb), selecione [sincronizacao.ui](ui/
 
 Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache. Em [conflito.ui](ui/res/ui/conflito.ui), a ordem dos botões corresponde às respostas em [conflitos.rs](ui/src/conflitos.rs). Em [comparar-conflito.ui](ui/res/ui/comparar-conflito.ui), edite a janela que mostra a aba e a versão salva lado a lado.
 
+## Editar o seletor e a janela de atalhos
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [seletor.ui](ui/res/ui/seletor.ui) ou [atalhos.ui](ui/res/ui/atalhos.ui). O Aula preenche os resultados do seletor conforme a consulta e as seções de atalhos com as teclas da plataforma.
+
 ## Editar os estilos
 
 As paletas [clara](ui/res/css/claro.css) e [escura](ui/res/css/escuro.css) definem as mesmas cores simbólicas. Para alterar uma cor, edite a paleta. Para mudar um seletor nos dois temas, edite [base.css](ui/res/css/base.css) ou [componentes.css](ui/res/css/componentes.css). As regras específicas dos componentes vêm por último.

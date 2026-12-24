@@ -16,4 +16,6 @@
   <ui filename="sincronizacao.ui" sha256="9b6d8ab59bca2a7b8b0166559b0e986686be93381e008e7955b9b11a089df223"/>
   <ui filename="conflito.ui" sha256="22433a72fecab571fec8f0a3a4d35985624d4da62662bbab8b258a11f636fce1"/>
   <ui filename="comparar-conflito.ui" sha256="390b3b006e693800be099cd88850b65f98f4113f7489e3ad691085eaf673c20b"/>
+  <ui filename="seletor.ui" sha256="2a8e7bfc11a8c2f6a23b0e9f3e372de8026e54453e2ad426f30ef3ef7c5ee2e0"/>
+  <ui filename="atalhos.ui" sha256="644489be9cc5b026bf9f82f49dcaf26121efab232d426fda6b621b807fe46c71"/>
 </cambalache-project>

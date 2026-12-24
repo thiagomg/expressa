@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gtk::prelude::*;
-use gtk::{Box as GtkBox, Entry, Label, ListBox, Orientation, ScrolledWindow};
+use gtk::{Box as GtkBox, Entry, Label, ListBox, Orientation};
 
 /// Most rows shown at once; typing narrows the list.
 const MAXIMO_DE_LINHAS: usize = 200;
@@ -102,31 +102,13 @@ pub fn mostrar(
     itens: Vec<Item>,
     escolhido: impl FnOnce(usize) + 'static,
 ) {
-    let window = gtk::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title(titulo)
-        .default_width(560)
-        .default_height(420)
-        .build();
-    let v = GtkBox::new(Orientation::Vertical, 6);
-    v.set_margin_start(10);
-    v.set_margin_end(10);
-    v.set_margin_top(10);
-    v.set_margin_bottom(10);
-    let entrada = Entry::builder()
-        .placeholder_text(dica)
-        .hexpand(true)
-        .build();
-    let lista = ListBox::new();
-    lista.set_selection_mode(gtk::SelectionMode::Browse);
-    let rolagem = ScrolledWindow::builder()
-        .child(&lista)
-        .vexpand(true)
-        .build();
-    v.append(&entrada);
-    v.append(&rolagem);
-    window.set_child(Some(&v));
+    let builder = crate::recursos::interface("seletor.ui");
+    let window: gtk::Window = builder.object("janela").expect("janela: GtkWindow");
+    let entrada: Entry = builder.object("entrada").expect("entrada: GtkEntry");
+    let lista: ListBox = builder.object("lista").expect("lista: GtkListBox");
+    window.set_transient_for(Some(parent));
+    window.set_title(Some(titulo));
+    entrada.set_placeholder_text(Some(dica));
 
     let itens = Rc::new(itens);
     // Row i of `lista` shows `itens[mostrados[i]]`.
@@ -166,10 +148,9 @@ pub fn mostrar(
     let escolhido: RefCell<Option<Box<dyn FnOnce(usize)>>> =
         RefCell::new(Some(Box::new(escolhido)));
     let escolher = Rc::new({
-        let lista = lista.clone();
-        let window = window.clone();
-        move || {
-            let Some(row) = lista.selected_row() else {
+        let window = window.downgrade();
+        move |row: &gtk::ListBoxRow| {
+            let Some(window) = window.upgrade() else {
                 return;
             };
             let Some(&i) = mostrados.borrow().get(row.index() as usize) else {
@@ -184,9 +165,14 @@ pub fn mostrar(
     entrada.connect_changed(move |e| preencher(&e.text()));
     {
         let escolher = Rc::clone(&escolher);
-        entrada.connect_activate(move |_| escolher());
+        let lista = lista.clone();
+        entrada.connect_activate(move |_| {
+            if let Some(row) = lista.selected_row() {
+                escolher(&row);
+            }
+        });
     }
-    lista.connect_row_activated(move |_, _| escolher());
+    lista.connect_row_activated(move |_, row| escolher(row));
 
     // Arrows move in the list while typing stays in the entry; Esc closes.
     let teclas = gtk::ShortcutController::new();
@@ -208,8 +194,12 @@ pub fn mostrar(
         });
     }
     {
-        let window = window.clone();
-        atalho(&teclas, "Escape", move || window.close());
+        let window = window.downgrade();
+        atalho(&teclas, "Escape", move || {
+            if let Some(window) = window.upgrade() {
+                window.close();
+            }
+        });
     }
     window.add_controller(teclas);
     window.present();
@@ -244,6 +234,45 @@ mod tests {
 
     fn nomes<'a>(lista: &'a [Item], idx: &[usize]) -> Vec<&'a str> {
         idx.iter().map(|&i| lista[i].rotulo.as_str()).collect()
+    }
+
+    #[test]
+    fn seletor_devolve_indice_original_ao_ativar_resultado_filtrado() {
+        crate::gtk_test::run(|| {
+            let (ui, _dir, _app) = crate::gtk_test::ui();
+            let parent = ui.borrow().window.clone();
+            parent.present();
+            for enter in [true, false] {
+                let result = Rc::new(std::cell::Cell::new(None));
+                let chosen = Rc::clone(&result);
+                mostrar(
+                    &parent,
+                    "Escolher",
+                    "parte do nome",
+                    itens(&["outro", "soma longa", "soma"]),
+                    move |i| chosen.set(Some(i)),
+                );
+                let dialog = crate::gtk_test::dialog_for(&parent);
+                let entry = crate::gtk_test::control::<Entry>(&dialog, "entrada");
+                let lista = crate::gtk_test::control::<ListBox>(&dialog, "lista");
+                entry.set_text("sem resultado");
+                entry.emit_activate();
+                assert!(result.get().is_none());
+                entry.set_text("soma");
+                if enter {
+                    entry.emit_activate();
+                    assert_eq!(result.get(), Some(2));
+                } else {
+                    let row = lista.row_at_index(1).unwrap();
+                    lista.emit_by_name::<()>("row-activated", &[&row]);
+                    assert_eq!(result.get(), Some(1));
+                }
+                let weak = dialog.downgrade();
+                drop(dialog);
+                crate::gtk_test::spin_until(|| weak.upgrade().is_none());
+            }
+            crate::gtk_test::dispose(&ui);
+        });
     }
 
     #[test]
