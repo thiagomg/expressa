@@ -58,6 +58,13 @@ jobs:
           UBUNTU_VERSION: ${{ matrix.ubuntu }}
         run: ./empacotar-deb.sh "$UBUNTU_VERSION"
 
+      - name: Test GTK and installed Aula on Ubuntu ${{ matrix.ubuntu }}
+        env:
+          UBUNTU_VERSION: ${{ matrix.ubuntu }}
+        run: |
+          ./packaging/deb/test-ui.sh "$UBUNTU_VERSION"
+          ./packaging/deb/test-installed.sh "$UBUNTU_VERSION"
+
       - name: Upload Debian package
         uses: actions/upload-artifact@v7
         with:

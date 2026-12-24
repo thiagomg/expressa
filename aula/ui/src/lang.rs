@@ -728,7 +728,7 @@ mod tests {
 
     #[test]
     fn language_spec_lists_every_keyword() {
-        let spec = include_str!("../res/language-specs/expressa.lang");
+        let spec = crate::recursos::texto("language-specs/expressa.lang");
         for k in KEYWORDS {
             let tag = format!("<keyword>{k}</keyword>");
             assert!(
@@ -743,7 +743,8 @@ mod tests {
         use sourceview5::prelude::*;
 
         crate::gtk_test::run(|| {
-            let language = crate::language_manager().language("expressa").unwrap();
+            let languages = crate::language_manager();
+            let language = languages.language("expressa").unwrap();
             let buffer = sourceview5::Buffer::with_language(&language);
             let scheme = sourceview5::StyleSchemeManager::default()
                 .scheme("classic")

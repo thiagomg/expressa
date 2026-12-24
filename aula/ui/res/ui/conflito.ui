@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Created with Cambalache 1.0.3 -->
+<interface>
+  <!-- interface-name conflito.ui -->
+  <requires lib="gtk" version="4.10"/>
+  <object class="GtkAlertDialog" id="opcoes">
+    <property name="buttons">Cancelar
+Comparar
+Recarregar
+Salvar como…
+Substituir</property>
+    <property name="cancel-button">0</property>
+    <property name="default-button">1</property>
+    <property name="modal">true</property>
+  </object>
+</interface>

@@ -1,0 +1,179 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Created with Cambalache 1.0.3 -->
+<interface>
+  <!-- interface-name depuracao.ui -->
+  <requires lib="gtk" version="4.10"/>
+  <template class="ExpressaPainelDepuracao" parent="GtkBox">
+    <property name="hexpand">false</property>
+    <property name="margin-end">4</property>
+    <property name="margin-start">4</property>
+    <property name="orientation">vertical</property>
+    <property name="spacing">4</property>
+    <property name="vexpand">true</property>
+    <child>
+      <object class="GtkBox">
+        <property name="spacing">4</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">Observar:</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkEntry" id="watch_entry">
+            <property name="placeholder-text">nome da variável</property>
+            <signal name="activate" handler="add_watch" swapped="True"/>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="adicionar_observado">
+            <property name="label">+</property>
+            <signal name="clicked" handler="add_watch" swapped="True"/>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="remover_observado">
+            <property name="label">−</property>
+            <signal name="clicked" handler="remove_watch" swapped="True"/>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel">
+        <property name="label">Observados (ficam visíveis a cada passo)</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="min-content-height">40</property>
+        <property name="vexpand">true</property>
+        <child>
+          <object class="GtkTreeView" id="watch_tree">
+            <child>
+              <object class="GtkTreeViewColumn">
+                <property name="resizable">true</property>
+                <property name="title">observado</property>
+                <child>
+                  <object class="GtkCellRendererText"/>
+                  <!-- Custom child fragments -->
+                  <attributes>
+                    <attribute name="text">0</attribute>
+                  </attributes>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkTreeViewColumn">
+                <property name="resizable">true</property>
+                <property name="title">valor</property>
+                <child>
+                  <object class="GtkCellRendererText"/>
+                  <!-- Custom child fragments -->
+                  <attributes>
+                    <attribute name="text">1</attribute>
+                  </attributes>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel">
+        <property name="label">Variáveis</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="min-content-height">40</property>
+        <property name="vexpand">true</property>
+        <child>
+          <object class="GtkTreeView" id="vars_tree">
+            <child>
+              <object class="GtkTreeViewColumn">
+                <property name="resizable">true</property>
+                <property name="title">onde</property>
+                <child>
+                  <object class="GtkCellRendererText"/>
+                  <!-- Custom child fragments -->
+                  <attributes>
+                    <attribute name="text">0</attribute>
+                  </attributes>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkTreeViewColumn">
+                <property name="resizable">true</property>
+                <property name="title">nome</property>
+                <child>
+                  <object class="GtkCellRendererText"/>
+                  <!-- Custom child fragments -->
+                  <attributes>
+                    <attribute name="text">1</attribute>
+                  </attributes>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkTreeViewColumn">
+                <property name="resizable">true</property>
+                <property name="title">valor</property>
+                <child>
+                  <object class="GtkCellRendererText"/>
+                  <!-- Custom child fragments -->
+                  <attributes>
+                    <attribute name="text">2</attribute>
+                  </attributes>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel">
+        <property name="label">Pilha</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="min-content-height">40</property>
+        <property name="vexpand">true</property>
+        <child>
+          <object class="GtkTreeView" id="stack_tree">
+            <signal name="row-activated" handler="activate_frame" swapped="True"/>
+            <child>
+              <object class="GtkTreeViewColumn">
+                <property name="resizable">true</property>
+                <property name="title">função</property>
+                <child>
+                  <object class="GtkCellRendererText"/>
+                  <!-- Custom child fragments -->
+                  <attributes>
+                    <attribute name="text">0</attribute>
+                  </attributes>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkTreeViewColumn">
+                <property name="resizable">true</property>
+                <property name="title">linha</property>
+                <child>
+                  <object class="GtkCellRendererText"/>
+                  <!-- Custom child fragments -->
+                  <attributes>
+                    <attribute name="text">1</attribute>
+                  </attributes>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

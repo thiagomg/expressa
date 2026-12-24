@@ -12,7 +12,7 @@ license=('MIT')
 options=('!lto')
 depends=('glibc' 'gcc-libs' 'gtk4' 'gtksourceview5' 'libx11'
          'desktop-file-utils' 'shared-mime-info' 'gtk-update-icon-cache')
-makedepends=('cmake' 'protobuf' 'libxcursor' 'libxext' 'libxi'
+makedepends=('glib2-devel' 'cmake' 'protobuf' 'libxcursor' 'libxext' 'libxi'
              'libxinerama' 'libxkbcommon' 'libxrandr')
 # A receita local também aceita toolchains instaladas pelo rustup no PATH.
 if ! command -v cargo >/dev/null || ! command -v rustc >/dev/null; then

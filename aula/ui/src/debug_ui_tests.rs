@@ -66,6 +66,64 @@ impl Drop for DebugFixture {
         self.ui.borrow().window.destroy();
     }
 }
+#[test]
+fn debugger_template_updates_watches_and_opens_stack_frames() {
+    gtk_test::run(|| {
+        let f = DebugFixture::new("a = 1\na");
+        let window = f.ui.borrow().window.clone();
+        let win = window.upcast_ref();
+        let entry = gtk_test::control::<Entry>(win, "watch_entry");
+        entry.set_text("a");
+        gtk_test::control::<Button>(win, "adicionar_observado").emit_clicked();
+        entry.set_text("a");
+        entry.emit_activate();
+        assert_eq!(f.ui.borrow().depuracao.watches, ["a"]);
+        assert!(entry.text().is_empty());
+
+        let mut paused = f.pause();
+        paused.vars.push(expressa::runtime::DebugBinding {
+            scope: "local".into(),
+            name: "a".into(),
+            value: "1".into(),
+        });
+        paused.stack.push(expressa::runtime::DebugFrameInfo {
+            name: "principal".into(),
+            file: "main.lep".into(),
+            line: 2,
+        });
+        fill_debug_views(&f.ui, &paused);
+        f.ui.borrow_mut().execucao.run.as_mut().unwrap().paused =
+            Some((paused.file, paused.line, false));
+        let path = gtk::TreePath::from_indices(&[0]);
+        for (id, values) in [
+            ("watch_tree", &["a", "1"][..]),
+            ("vars_tree", &["local", "a", "1"][..]),
+            ("stack_tree", &["principal", "main.lep:2"][..]),
+        ] {
+            let tree = gtk_test::control::<gtk::TreeView>(win, id);
+            let model = tree.model().unwrap();
+            let iter = model.iter(&path).unwrap();
+            assert_eq!(tree.columns().len(), values.len());
+            for (i, expected) in values.iter().enumerate() {
+                let col = tree.column(i as i32).unwrap();
+                col.cell_set_cell_data(&model, &iter, false, false);
+                let cell = col.cells()[0]
+                    .clone()
+                    .downcast::<gtk::CellRendererText>()
+                    .unwrap();
+                assert_eq!(cell.text().as_deref(), Some(*expected));
+            }
+        }
+        let stack = gtk_test::control::<gtk::TreeView>(win, "stack_tree");
+        stack.row_activated(&path, stack.column(0).as_ref());
+        assert!(f.ui.borrow().execucao.source_viewer.is_some());
+        let watches = gtk_test::control::<gtk::TreeView>(win, "watch_tree");
+        watches.selection().select_path(&path);
+        gtk_test::control::<Button>(win, "remover_observado").emit_clicked();
+        assert!(f.ui.borrow().depuracao.watches.is_empty());
+    });
+}
+
 fn spin_until(ready: impl Fn() -> bool) {
     let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while !ready() {
@@ -141,27 +199,7 @@ fn f5_resumes_the_paused_run_from_the_read_only_source() {
         let source = ui.borrow().execucao.execution_sources.clone();
         fixture.doc.buffer.set_text("escreva(2)\n");
         let window = ui.borrow().window.clone();
-        let controllers = window.observe_controllers();
-        let shortcut = (0..controllers.n_items())
-            .filter_map(|i| {
-                controllers
-                    .item(i)?
-                    .downcast::<gtk::ShortcutController>()
-                    .ok()
-            })
-            .filter(|c| c.propagation_phase() == gtk::PropagationPhase::Capture)
-            .flat_map(|c| {
-                (0..c.n_items())
-                    .filter_map(|i| c.item(i)?.downcast::<gtk::Shortcut>().ok())
-                    .collect::<Vec<_>>()
-            })
-            .find(|s| s.trigger().is_some_and(|t| t.to_str() == "F5"))
-            .expect("F5 must be registered in capture phase");
-        assert!(shortcut.action().unwrap().activate(
-            gtk::ShortcutActionFlags::empty(),
-            &window,
-            None,
-        ));
+        gtk_test::activate_shortcut(&window, "F5", gtk::PropagationPhase::Capture);
         assert_eq!(fixture.commands.try_recv().unwrap(), "continuar");
         assert!(ui.borrow().execucao.run.as_ref().unwrap().paused.is_none());
         assert!(Arc::ptr_eq(

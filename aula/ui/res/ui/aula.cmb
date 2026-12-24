@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='UTF-8' standalone='no'?>
+<!DOCTYPE cambalache-project SYSTEM "cambalache-project.dtd">
+<!-- Created with Cambalache 1.0.3 -->
+<cambalache-project version="1.0.0" target_tk="gtk-4.0">
+  <ui filename="menus.ui" sha256="f34ecb6a9160c8fb50191632cfcf95252da8d9a91adb0ef77904c0efc3f654a4"/>
+  <ui filename="ir-para-linha.ui" sha256="a9aa60c2bb27ff141ebdc50c8914dff2064324345ad02bb42cdefb78f361993f"/>
+  <ui filename="perguntar-linha.ui" sha256="5a1c225780d33f7094fcf34fb9d4842b59fb5cbc3b3bee89b7a19606020d6f72"/>
+  <ui filename="preferencias.ui" sha256="67a6c9de2bc4ab186ab382466aa979efa8752702dcf53ccd48153a4b2ad11caa"/>
+  <ui filename="principal.ui" sha256="1293efd4c9c3ead6e609577e840f12c18a101e79842491fa65e6ead85a800dba"/>
+  <ui template-class="ExpressaPainelBusca" filename="busca-projeto.ui" sha256="ccca52b0a10a9af353422025a5925e1a389d6fd861b1d5ee4bd87f36afc80e67"/>
+  <ui template-class="ExpressaPainelAjuda" filename="ajuda.ui" sha256="ef82e3c270720d876fa45cdb622c115b793e3a1e4dab7b0750a1bd943785a0b4"/>
+  <ui template-class="ExpressaPainelRepl" filename="repl.ui" sha256="8d307c293524e8f945af8100b9f6f338044373e0cd74b62f18717e8d021bc8b4"/>
+  <ui template-class="ExpressaPainelDepuracao" filename="depuracao.ui" sha256="72819c51282e9f1c460ed10cd5b1daaa49391d7744f2f2db265aae4c4a084ca5"/>
+  <ui filename="selecionar-projeto.ui" sha256="4fc018f3c270b504721c2015f0aed3d725a81a6af5623962abfd62edb86e615d"/>
+  <ui filename="servidor-remoto.ui" sha256="992af20345987ec95d357d94ba052b524ba7c17a8c3ee690e27de48164b4a6c4"/>
+  <ui filename="sincronizacao.ui" sha256="9b6d8ab59bca2a7b8b0166559b0e986686be93381e008e7955b9b11a089df223"/>
+  <ui filename="conflito.ui" sha256="22433a72fecab571fec8f0a3a4d35985624d4da62662bbab8b258a11f636fce1"/>
+  <ui filename="comparar-conflito.ui" sha256="390b3b006e693800be099cd88850b65f98f4113f7489e3ad691085eaf673c20b"/>
+  <ui filename="seletor.ui" sha256="2a8e7bfc11a8c2f6a23b0e9f3e372de8026e54453e2ad426f30ef3ef7c5ee2e0"/>
+  <ui filename="atalhos.ui" sha256="644489be9cc5b026bf9f82f49dcaf26121efab232d426fda6b621b807fe46c71"/>
+</cambalache-project>

@@ -161,18 +161,18 @@ fn navigate(menu: &PopoverMenu, direction: DirectionType) -> bool {
             let Some(opener) = parent_link(menu) else {
                 return false;
             };
-            // popdown() deliberately cascades through GTK's menu chain.
-            // Hide only this popover when navigating back to its parent.
-            menu.set_visible(false);
-            // Let GTK clear the parent's cached open submenu in this same
-            // keypress. Otherwise subsequent arrows still target the hidden
-            // child. popdown() is harmless now that the child is hidden.
-            if let Some(parent) = opener
+            let Some(parent) = opener
                 .ancestor(PopoverMenu::static_type())
                 .and_then(|widget| widget.downcast::<PopoverMenu>().ok())
-            {
-                parent.child_focus(DirectionType::Left);
-            }
+            else {
+                return false;
+            };
+            // Let GTK clear the open submenu when moving left. Disable the
+            // parent cascade just for this keypress so GTK 4.14 keeps it open.
+            let cascade = parent.is_cascade_popdown();
+            parent.set_cascade_popdown(false);
+            parent.child_focus(DirectionType::Left);
+            parent.set_cascade_popdown(cascade);
             opener.grab_focus();
             true
         }

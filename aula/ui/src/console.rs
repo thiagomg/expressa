@@ -29,6 +29,12 @@ pub struct Console {
     escrevendo: Rc<Cell<u32>>,
 }
 
+impl Default for Console {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Console {
     pub fn new() -> Self {
         let view = TextView::builder()

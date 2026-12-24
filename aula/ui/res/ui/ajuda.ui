@@ -1,0 +1,173 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Created with Cambalache 1.0.3 -->
+<interface>
+  <!-- interface-name ajuda.ui -->
+  <requires lib="gtk" version="4.10"/>
+  <template class="ExpressaPainelAjuda" parent="GtkBox">
+    <property name="orientation">vertical</property>
+    <property name="visible">False</property>
+    <signal name="map" handler="on_map" swapped="True"/>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="hexpand">True</property>
+                <property name="label">Funções nativas</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="heading"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="close_help">
+                <property name="icon-name">window-close-symbolic</property>
+                <property name="tooltip-text">Fechar ajuda (Esc)</property>
+                <signal name="clicked" handler="close" swapped="True"/>
+                <style>
+                  <class name="flat"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSearchEntry" id="search">
+            <property name="placeholder-text">Buscar funções ou módulos</property>
+            <signal name="changed" handler="filter" swapped="True"/>
+          </object>
+        </child>
+        <style>
+          <class name="aula-ajuda-topo"/>
+        </style>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow" id="results_scroll">
+        <property name="hscrollbar-policy">never</property>
+        <property name="min-content-height">144</property>
+        <child>
+          <object class="GtkListBox" id="results">
+            <property name="selection-mode">single</property>
+            <signal name="row-selected" handler="select_result" swapped="True"/>
+            <child type="placeholder">
+              <object class="GtkLabel">
+                <property name="label">Nenhuma função encontrada.</property>
+                <property name="margin-bottom">16</property>
+                <property name="margin-top">16</property>
+                <style>
+                  <class name="dim-label"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkSeparator"/>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow" id="detail_scroll">
+        <property name="hscrollbar-policy">never</property>
+        <property name="vexpand">True</property>
+        <child>
+          <object class="GtkBox" id="details">
+            <property name="orientation">vertical</property>
+            <property name="spacing">10</property>
+            <child>
+              <object class="GtkLabel" id="signature">
+                <property name="max-width-chars">36</property>
+                <property name="selectable">True</property>
+                <property name="wrap">True</property>
+                <property name="wrap-mode">word-char</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="monospace"/>
+                  <class name="aula-ajuda-assinatura"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="module">
+                <property name="max-width-chars">36</property>
+                <property name="selectable">True</property>
+                <property name="wrap">True</property>
+                <property name="wrap-mode">word-char</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="monospace"/>
+                  <class name="dim-label"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="summary">
+                <property name="max-width-chars">36</property>
+                <property name="selectable">True</property>
+                <property name="wrap">True</property>
+                <property name="wrap-mode">word-char</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="example_box">
+                <property name="orientation">vertical</property>
+                <property name="spacing">4</property>
+                <child>
+                  <object class="GtkBox">
+                    <property name="spacing">8</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="hexpand">True</property>
+                        <property name="label">Exemplo</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="heading"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="copy">
+                        <property name="label">Copiar</property>
+                        <property name="tooltip-text">Copiar exemplo</property>
+                        <signal name="clicked" handler="copy_example" swapped="True"/>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="example">
+                    <property name="max-width-chars">36</property>
+                    <property name="selectable">True</property>
+                    <property name="wrap">True</property>
+                    <property name="wrap-mode">word-char</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="monospace"/>
+                      <class name="aula-ajuda-exemplo"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <style>
+              <class name="aula-ajuda-detalhes"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <style>
+      <class name="aula-ajuda"/>
+    </style>
+  </template>
+</interface>

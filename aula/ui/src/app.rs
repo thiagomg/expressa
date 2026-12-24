@@ -22,7 +22,7 @@ use crate::execution_state::ExecutionState;
 use crate::janela_graf;
 use crate::operations;
 use crate::painel_repl;
-use crate::prefs::{FontCss, Prefs, ThemeCss};
+use crate::prefs::{Prefs, ThemeCss};
 use crate::store::Files;
 
 pub(crate) const APP_ID: &str = "dev.expressa.aula";
@@ -46,58 +46,30 @@ pub(crate) struct BarraExec {
     pub(crate) parar: Button,
 }
 
-pub(crate) fn make_run_bar() -> BarraExec {
-    let caixa = FlowBox::new();
-    caixa.set_selection_mode(gtk::SelectionMode::None);
-    caixa.set_homogeneous(false);
-    caixa.set_min_children_per_line(1);
-    caixa.set_max_children_per_line(24);
-    caixa.set_column_spacing(8);
-    caixa.set_row_spacing(4);
-    caixa.set_hexpand(true);
-    caixa.add_css_class("aula-run-bar");
-    caixa.set_margin_start(8);
-    caixa.set_margin_end(8);
-    caixa.set_visible(false);
+/// Only needed while wiring the window. Ui retains the live widgets.
+pub(crate) struct Principal(gtk::Builder);
 
-    let estado = Label::new(None);
-    estado.add_css_class("aula-run-estado");
-    estado.set_xalign(0.0);
-    estado.set_width_chars(11);
-    caixa.append(&estado);
+impl Principal {
+    pub(crate) fn load() -> Self {
+        Self(crate::recursos::interface("principal.ui"))
+    }
 
-    let botao = |rotulo: &str, acao: &str, dica: &str| {
-        let b = Button::with_label(rotulo);
-        b.set_tooltip_text(Some(dica));
-        b.set_action_name(Some(acao));
-        b
-    };
-    let continuar = botao(
-        "Continuar",
-        "win.continuar",
-        "Continuar até o próximo ponto (F5)",
-    );
-    let proximo = botao("Próximo", "win.proximo", "Próxima linha (F10)");
-    let entrar = botao("Entrar", "win.entrar", "Entrar na função (F11)");
-    let sair = botao(
-        "Sair da função",
-        "win.sair",
-        "Sair da função atual (Shift+F11)",
-    );
-    let parar = botao("Parar", "win.parar", "Parar o programa");
-    caixa.append(&continuar);
-    caixa.append(&proximo);
-    caixa.append(&entrar);
-    caixa.append(&sair);
-    caixa.append(&parar);
-    BarraExec {
-        caixa,
-        estado,
-        continuar,
-        proximo,
-        entrar,
-        sair,
-        parar,
+    pub(crate) fn get<T: IsA<glib::Object>>(&self, id: &str) -> T {
+        self.0
+            .object(id)
+            .unwrap_or_else(|| panic!("principal.ui: esperado {} com id {id}", T::static_type()))
+    }
+
+    pub(crate) fn run_bar(&self) -> BarraExec {
+        BarraExec {
+            caixa: self.get("barra_execucao"),
+            estado: self.get("estado_execucao"),
+            continuar: self.get("continuar"),
+            proximo: self.get("proximo"),
+            entrar: self.get("entrar"),
+            sair: self.get("sair"),
+            parar: self.get("parar"),
+        }
     }
 }
 
@@ -107,7 +79,6 @@ pub(crate) struct Depuracao {
     pub(crate) vars_store: TreeStore,
     pub(crate) stack_store: TreeStore,
     pub(crate) watch_store: TreeStore,
-    pub(crate) watch_entry: Entry,
     pub(crate) barra_exec: BarraExec,
 }
 
@@ -162,7 +133,6 @@ pub(crate) struct Ui {
     pub(crate) languages: LanguageManager,
     pub(crate) schemes: StyleSchemeManager,
     pub(crate) prefs: Prefs,
-    pub(crate) font_css: FontCss,
     pub(crate) theme_css: ThemeCss,
     pub(crate) help: Option<Rc<Help>>,
     /// Unsaved changes were handled: the window may close now.
@@ -190,9 +160,9 @@ pub(crate) struct Ui {
     pub(crate) sync_window: Option<gtk::Window>,
     /// Below the editor: Saída (program output), Busca, REPL.
     pub(crate) painel_inferior: gtk::Notebook,
-    pub(crate) busca: Option<Rc<busca_projeto::PainelBusca>>,
-    pub(crate) repl: Rc<painel_repl::PainelRepl>,
-    pub(crate) ajuda: Rc<crate::ajuda::PainelAjuda>,
+    pub(crate) busca: Option<busca_projeto::PainelBusca>,
+    pub(crate) repl: painel_repl::PainelRepl,
+    pub(crate) ajuda: crate::ajuda::PainelAjuda,
 }
 
 pub(crate) type UiRc = Rc<RefCell<Ui>>;

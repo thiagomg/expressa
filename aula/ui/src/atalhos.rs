@@ -1,7 +1,7 @@
 //! Platform-specific shortcuts and the keyboard help window.
 
 use gtk::prelude::*;
-use gtk::{Box as GtkBox, Label, Orientation, ScrolledWindow};
+use gtk::{Box as GtkBox, Label};
 
 pub(crate) const MACOS: bool = cfg!(target_os = "macos");
 
@@ -66,17 +66,10 @@ pub(crate) fn nome_acelerador(teclas: &str) -> String {
 }
 
 pub fn mostrar(parent: &impl IsA<gtk::Window>) {
-    let window = gtk::Window::builder()
-        .transient_for(parent)
-        .title("Atalhos do teclado")
-        .default_width(520)
-        .default_height(560)
-        .build();
-    let v = GtkBox::new(Orientation::Vertical, 4);
-    v.set_margin_start(16);
-    v.set_margin_end(16);
-    v.set_margin_top(12);
-    v.set_margin_bottom(16);
+    let builder = crate::recursos::interface("atalhos.ui");
+    let window: gtk::Window = builder.object("janela").expect("janela: GtkWindow");
+    let v: GtkBox = builder.object("secoes").expect("secoes: GtkBox");
+    window.set_transient_for(Some(parent));
 
     let atalhos: &[(&str, &[(&str, &str)])] = &[
         (
@@ -219,15 +212,14 @@ pub fn mostrar(parent: &impl IsA<gtk::Window>) {
         }
         v.append(&grade);
     }
-    let rolagem = ScrolledWindow::builder().child(&v).vexpand(true).build();
-    window.set_child(Some(&rolagem));
     let fechar = gtk::ShortcutController::new();
     if let Some(trigger) = gtk::ShortcutTrigger::parse_string("Escape") {
-        let w = window.clone();
         fechar.add_shortcut(gtk::Shortcut::new(
             Some(trigger),
-            Some(gtk::CallbackAction::new(move |_, _| {
-                w.close();
+            Some(gtk::CallbackAction::new(|widget, _| {
+                if let Some(window) = widget.downcast_ref::<gtk::Window>() {
+                    window.close();
+                }
                 gtk::glib::Propagation::Stop
             })),
         ));

@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 fn main() {
+    compile_resources();
     match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
         Ok("macos") => {
             println!("cargo:rerun-if-changed=src/confirmacao.m");
@@ -15,6 +16,19 @@ fn main() {
         Ok("windows") => embed_windows_icon(),
         _ => {}
     }
+}
+
+fn compile_resources() {
+    println!("cargo:rerun-if-changed=res");
+    let target = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("aula.gresource");
+    let status = Command::new("glib-compile-resources")
+        .current_dir("res")
+        .arg("aula.gresource.xml")
+        .arg("--target")
+        .arg(target)
+        .status()
+        .expect("instale glib-compile-resources e confira o PATH");
+    assert!(status.success(), "falha ao compilar aula.gresource.xml");
 }
 
 fn link_apple_iconv() {

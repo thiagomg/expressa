@@ -254,37 +254,6 @@ fn path_for_display_with_home(path: &Path, home: Option<PathBuf>) -> String {
     shown
 }
 
-/// Applies the font family and size to every widget with the `aula-code` class (the
-/// editors and the output pane).
-pub struct FontCss(gtk::CssProvider);
-
-impl FontCss {
-    pub fn install() -> Self {
-        let css = gtk::CssProvider::new();
-        if let Some(display) = gtk::gdk::Display::default() {
-            gtk::style_context_add_provider_for_display(
-                &display,
-                &css,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
-            );
-        }
-        Self(css)
-    }
-
-    pub fn apply(&self, prefs: &Prefs) {
-        let pt = prefs.font_size;
-        let family = if prefs.font_family.is_empty() {
-            String::new()
-        } else {
-            let name = prefs.font_family.replace('\\', "\\\\").replace('"', "\\\"");
-            format!("font-family: \"{name}\", monospace;")
-        };
-        self.0.load_from_data(&format!(
-            "textview.aula-code {{ {family} font-size: {pt}pt; }}"
-        ));
-    }
-}
-
 /// A complete GTK base theme plus Aula's colors. Recoloring the desktop's
 /// theme alone leaves light-only widget details in dark mode (and vice versa).
 /// Load GTK's bundled Adwaita variant directly instead of changing settings:
@@ -292,6 +261,7 @@ impl FontCss {
 pub struct ThemeCss {
     base: gtk::CssProvider,
     colors: gtk::CssProvider,
+    font: gtk::CssProvider,
     display: Option<gtk::gdk::Display>,
 }
 
@@ -299,6 +269,7 @@ impl ThemeCss {
     pub fn install() -> Self {
         let base = gtk::CssProvider::new();
         let colors = gtk::CssProvider::new();
+        let font = gtk::CssProvider::new();
         let display = gtk::gdk::Display::default();
         if let Some(display) = &display {
             gtk::style_context_add_provider_for_display(
@@ -312,19 +283,42 @@ impl ThemeCss {
                 &colors,
                 gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
+            gtk::style_context_add_provider_for_display(
+                display,
+                &font,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+            );
         }
         Self {
+            font,
             base,
             colors,
             display,
         }
     }
 
+    pub fn apply_font(&self, prefs: &Prefs) {
+        let pt = prefs.font_size;
+        let family = if prefs.font_family.is_empty() {
+            String::new()
+        } else {
+            let name = prefs.font_family.replace('\\', "\\\\").replace('"', "\\\"");
+            format!("font-family: \"{name}\", monospace;")
+        };
+        self.font.load_from_data(&format!(
+            "textview.aula-code {{ {family} font-size: {pt}pt; }}"
+        ));
+    }
+
     pub fn apply(&self, dark: bool) {
         // Available with GTK 4.10, the oldest version supported by Aula.
         self.base.load_named("Adwaita", dark.then_some("dark"));
-        self.colors
-            .load_from_data(if dark { DARK_CSS } else { LIGHT_CSS });
+        crate::recursos::registrar();
+        self.colors.load_from_resource(if dark {
+            "/dev/expressa/aula/css/escuro.css"
+        } else {
+            "/dev/expressa/aula/css/claro.css"
+        });
         set_provider_color_scheme(&self.base, dark);
         set_provider_color_scheme(&self.colors, dark);
     }
@@ -347,273 +341,12 @@ fn set_provider_color_scheme(provider: &gtk::CssProvider, dark: bool) {
 impl Drop for ThemeCss {
     fn drop(&mut self) {
         if let Some(display) = &self.display {
+            gtk::style_context_remove_provider_for_display(display, &self.font);
             gtk::style_context_remove_provider_for_display(display, &self.colors);
             gtk::style_context_remove_provider_for_display(display, &self.base);
         }
     }
 }
-
-const LIGHT_CSS: &str = r#"
-@define-color aula_bg #f6f5f4;
-@define-color aula_fg #3d3846;
-@define-color aula_view #fcfcfc;
-@define-color aula_view_fg #3d3846;
-@define-color aula_btn #e9e7e4;
-@define-color aula_hover #ddd9d4;
-@define-color aula_sel #c5e1a5;
-@define-color aula_border #d3cfc8;
-@define-color aula_accent #0e8420;
-@define-color window_bg_color @aula_bg;
-@define-color window_fg_color @aula_fg;
-@define-color view_bg_color @aula_view;
-@define-color view_fg_color @aula_view_fg;
-@define-color headerbar_bg_color @aula_bg;
-@define-color headerbar_fg_color @aula_fg;
-@define-color popover_bg_color @aula_view;
-@define-color popover_fg_color @aula_fg;
-@define-color sidebar_bg_color @aula_bg;
-@define-color sidebar_fg_color @aula_fg;
-@define-color card_bg_color @aula_view;
-@define-color card_fg_color @aula_fg;
-@define-color dialog_bg_color @aula_bg;
-@define-color dialog_fg_color @aula_fg;
-@define-color theme_bg_color @aula_bg;
-@define-color theme_fg_color @aula_fg;
-@define-color theme_base_color @aula_view;
-@define-color theme_text_color @aula_view_fg;
-@define-color theme_selected_bg_color #c5e1a5;
-@define-color theme_selected_fg_color #1a1a1a;
-window, dialog, messagedialog, .background {
-  background-color: @aula_bg;
-  color: @aula_fg;
-}
-box, paned, notebook, stack, scrolledwindow, viewport, frame, grid, revealer {
-  color: inherit;
-}
-textview, textview > text, treeview, treeview.view, listview, list {
-  background-color: @aula_view;
-  color: @aula_view_fg;
-}
-/* Application priority beats the theme's :selected rule, so the row
-   highlight has to be set here or a click looks like it did nothing. */
-treeview.view:selected,
-treeview.view:selected:focus,
-treeview.view:selected:hover {
-  background-color: @aula_sel;
-  color: #1a1a1a;
-}
-entry, spinbutton {
-  background-color: @aula_view;
-  color: @aula_view_fg;
-  caret-color: @aula_view_fg;
-}
-button {
-  background-image: none;
-  background-color: @aula_btn;
-  color: @aula_fg;
-  border-color: @aula_border;
-}
-button:hover { background-color: @aula_hover; }
-button:checked, togglebutton:checked { background-color: @aula_sel; }
-button:disabled, button:disabled:hover {
-  background-image: none;
-  background-color: alpha(@aula_fg, 0.08);
-  color: alpha(@aula_fg, 0.40);
-  border-color: alpha(@aula_fg, 0.12);
-}
-button:disabled label { color: inherit; }
-menubar {
-  background-color: @aula_bg;
-  color: @aula_fg;
-  box-shadow: none;
-  border: none;
-}
-menubar button {
-  background-image: none;
-  background-color: transparent;
-  border: none;
-  box-shadow: none;
-  color: @aula_fg;
-}
-menubar button:hover, menubar button:checked { background-color: @aula_hover; }
-popover.background {
-  background-color: transparent;
-  background-image: none;
-  border: none;
-  box-shadow: none;
-  padding: 0;
-  min-width: 0;
-}
-popover > contents {
-  background-color: @aula_view;
-  color: @aula_fg;
-  border: 1px solid @aula_border;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px alpha(black, 0.16);
-  padding: 4px;
-  min-width: 0;
-}
-popover > arrow {
-  background-color: transparent;
-  border: none;
-}
-modelbutton {
-  background: none;
-  border: none;
-  box-shadow: none;
-  color: @aula_fg;
-  min-width: 0;
-  padding: 4px 8px;
-}
-modelbutton:hover, modelbutton:selected { background-color: @aula_hover; }
-modelbutton > box { min-width: 0; }
-modelbutton image { min-width: 0; padding: 0; }
-popover.menu scrolledwindow { min-width: 0; min-height: 0; }
-tooltip {
-  background-color: @aula_view;
-  color: @aula_fg;
-}
-notebook > header { background-color: @aula_bg; }
-notebook > header tabs tab {
-  background-color: @aula_btn;
-  color: @aula_fg;
-}
-notebook > header tabs tab:checked { background-color: @aula_view; }
-scrollbar slider { background-color: @aula_border; }
-label { color: inherit; }
-selection { background-color: @aula_sel; color: #1a1a1a; }
-"#;
-
-const DARK_CSS: &str = r#"
-@define-color aula_bg #24242c;
-@define-color aula_fg #e4e2ea;
-@define-color aula_view #1e1e24;
-@define-color aula_view_fg #e4e2ea;
-@define-color aula_btn #2e2e38;
-@define-color aula_hover #3a3a46;
-@define-color aula_sel #3d4f74;
-@define-color aula_border #3a3a44;
-@define-color aula_accent #7ee08a;
-@define-color window_bg_color @aula_bg;
-@define-color window_fg_color @aula_fg;
-@define-color view_bg_color @aula_view;
-@define-color view_fg_color @aula_view_fg;
-@define-color headerbar_bg_color @aula_bg;
-@define-color headerbar_fg_color @aula_fg;
-@define-color popover_bg_color #2a2a32;
-@define-color popover_fg_color @aula_fg;
-@define-color sidebar_bg_color @aula_bg;
-@define-color sidebar_fg_color @aula_fg;
-@define-color card_bg_color #2a2a32;
-@define-color card_fg_color @aula_fg;
-@define-color dialog_bg_color @aula_bg;
-@define-color dialog_fg_color @aula_fg;
-@define-color theme_bg_color @aula_bg;
-@define-color theme_fg_color @aula_fg;
-@define-color theme_base_color @aula_view;
-@define-color theme_text_color @aula_view_fg;
-@define-color theme_selected_bg_color #3d4f74;
-@define-color theme_selected_fg_color #ffffff;
-window, dialog, messagedialog, .background {
-  background-color: @aula_bg;
-  color: @aula_fg;
-}
-box, paned, notebook, stack, scrolledwindow, viewport, frame, grid, revealer {
-  color: inherit;
-}
-textview, textview > text, treeview, treeview.view, listview, list {
-  background-color: @aula_view;
-  color: @aula_view_fg;
-}
-/* Application priority beats the theme's :selected rule, so the row
-   highlight has to be set here or a click looks like it did nothing. */
-treeview.view:selected,
-treeview.view:selected:focus,
-treeview.view:selected:hover {
-  background-color: @aula_sel;
-  color: #ffffff;
-}
-entry, spinbutton {
-  background-color: @aula_view;
-  color: @aula_view_fg;
-  caret-color: @aula_view_fg;
-}
-button {
-  background-image: none;
-  background-color: @aula_btn;
-  color: @aula_fg;
-  border-color: @aula_border;
-}
-button:hover { background-color: @aula_hover; }
-button:checked, togglebutton:checked { background-color: @aula_sel; }
-button:disabled, button:disabled:hover {
-  background-image: none;
-  background-color: alpha(@aula_fg, 0.08);
-  color: alpha(@aula_fg, 0.40);
-  border-color: alpha(@aula_fg, 0.12);
-}
-button:disabled label { color: inherit; }
-menubar {
-  background-color: @aula_bg;
-  color: @aula_fg;
-  box-shadow: none;
-  border: none;
-}
-menubar button {
-  background-image: none;
-  background-color: transparent;
-  border: none;
-  box-shadow: none;
-  color: @aula_fg;
-}
-menubar button:hover, menubar button:checked { background-color: @aula_hover; }
-popover.background {
-  background-color: transparent;
-  background-image: none;
-  border: none;
-  box-shadow: none;
-  padding: 0;
-  min-width: 0;
-}
-popover > contents {
-  background-color: #2a2a32;
-  color: @aula_fg;
-  border: 1px solid @aula_border;
-  border-radius: 12px;
-  box-shadow: 0 2px 8px alpha(black, 0.35);
-  padding: 4px;
-  min-width: 0;
-}
-popover > arrow {
-  background-color: transparent;
-  border: none;
-}
-modelbutton {
-  background: none;
-  border: none;
-  box-shadow: none;
-  color: @aula_fg;
-  min-width: 0;
-  padding: 4px 8px;
-}
-modelbutton:hover, modelbutton:selected { background-color: @aula_hover; }
-modelbutton > box { min-width: 0; }
-modelbutton image { min-width: 0; padding: 0; }
-popover.menu scrolledwindow { min-width: 0; min-height: 0; }
-tooltip {
-  background-color: #2a2a32;
-  color: @aula_fg;
-}
-notebook > header { background-color: @aula_bg; }
-notebook > header tabs tab {
-  background-color: @aula_btn;
-  color: @aula_fg;
-}
-notebook > header tabs tab:checked { background-color: @aula_view; }
-scrollbar slider { background-color: @aula_border; }
-label { color: inherit; }
-selection { background-color: @aula_sel; color: #ffffff; }
-"#;
 
 #[cfg(test)]
 mod tests {
@@ -634,7 +367,7 @@ mod tests {
             );
             let theme = ThemeCss::install();
             let errors = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-            for provider in [&theme.base, &theme.colors] {
+            for provider in [&theme.base, &theme.colors, &theme.font] {
                 let errors = errors.clone();
                 provider.connect_parsing_error(move |_, _, error| {
                     errors.borrow_mut().push(error.to_string());
@@ -648,9 +381,22 @@ mod tests {
                 set_provider_color_scheme(&desktop, desktop_dark);
                 for app_dark in [true, false, true] {
                     theme.apply(app_dark);
+                    theme.apply_font(&Prefs::default());
                     let check = gtk::CheckButton::with_label("Check button");
                     let window = gtk::Window::new();
                     window.set_child(Some(&check));
+                    for (name, light, dark) in [
+                        ("view_bg_color", "#fcfcfc", "#1e1e24"),
+                        ("popover_bg_color", "#fcfcfc", "#2a2a32"),
+                        ("theme_selected_fg_color", "#1a1a1a", "#ffffff"),
+                    ] {
+                        let expected = if app_dark { dark } else { light };
+                        assert_eq!(
+                            check.style_context().lookup_color(name).unwrap(),
+                            gtk::gdk::RGBA::parse(expected).unwrap(),
+                            "{name}"
+                        );
+                    }
                     // Aula's color overrides do not define this color. It must
                     // come from the selected GTK base, not the desktop variant.
                     let background = check
@@ -673,7 +419,9 @@ mod tests {
                 settings.is_gtk_application_prefer_dark_theme(),
                 original_dark
             );
+            let providers = [&theme.base, &theme.colors, &theme.font].map(|p| p.downgrade());
             drop(theme);
+            assert!(providers.iter().all(|p| p.upgrade().is_none()));
             gtk::style_context_remove_provider_for_display(&display, &desktop);
         });
     }
@@ -792,12 +540,10 @@ mod tests {
 
     #[test]
     fn palettes_cover_window_and_editor() {
-        assert!(LIGHT_CSS.contains("#fcfcfc"));
-        assert!(DARK_CSS.contains("#1e1e24"));
-        assert!(LIGHT_CSS.contains("window, dialog"));
-        assert!(DARK_CSS.contains("window, dialog"));
-        assert!(LIGHT_CSS.contains("button:disabled"));
-        assert!(DARK_CSS.contains("button:disabled"));
+        assert!(crate::recursos::texto("css/claro.css").contains("#fcfcfc"));
+        assert!(crate::recursos::texto("css/escuro.css").contains("#1e1e24"));
+        assert!(crate::recursos::texto("css/base.css").contains("window, dialog"));
+        assert!(crate::recursos::texto("css/base.css").contains("button:disabled"));
     }
 
     #[test]

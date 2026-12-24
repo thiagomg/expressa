@@ -6,7 +6,6 @@ use std::rc::{Rc, Weak};
 use gtk::gio::prelude::*;
 use gtk::glib;
 use gtk::prelude::*;
-use gtk::{Box as GtkBox, Button, Entry, Orientation};
 use sourceview5::prelude::*;
 
 use crate::assist::{Help, Target, ViewHelp};
@@ -1031,7 +1030,7 @@ pub(crate) fn go_to_definition(ui: &UiRc, doc: &Rc<Doc>, at: &gtk::TextIter) {
 pub(crate) fn zoom(ui: &UiRc, step: i32) {
     let mut u = ui.borrow_mut();
     u.prefs.zoom(step);
-    u.font_css.apply(&u.prefs);
+    u.theme_css.apply_font(&u.prefs);
     u.prefs.save();
     let size = u.prefs.font_size;
     drop(u);
@@ -1100,49 +1099,17 @@ pub(crate) fn set_dark(ui: &UiRc, dark: bool) {
 pub(crate) fn ir_para_linha(ui: &UiRc) {
     let Some(doc) = current_doc(ui) else { return };
     let parent = ui.borrow().window.clone();
-    let win = gtk::Window::builder()
-        .title("Ir para linha")
-        .transient_for(&parent)
-        .modal(true)
-        .default_width(280)
-        .build();
-    let row = GtkBox::new(Orientation::Horizontal, 8);
-    row.set_margin_top(12);
-    row.set_margin_bottom(12);
-    row.set_margin_start(12);
-    row.set_margin_end(12);
-    let entry = Entry::builder()
-        .placeholder_text("número da linha")
-        .hexpand(true)
-        .build();
-    let ok = Button::with_label("Ir");
-    ok.add_css_class("suggested-action");
-    let go = Rc::new({
-        let entry = entry.clone();
-        let win = win.clone();
-        let doc = Rc::clone(&doc);
-        move || {
-            let t = entry.text();
-            if let Ok(n) = t.trim().parse::<u32>()
-                && n >= 1
-            {
-                doc.goto_line(n);
-                doc.view.grab_focus();
-            }
-            win.close();
+    let builder = crate::recursos::interface("ir-para-linha.ui");
+    let doc = Rc::downgrade(&doc);
+    let (win, entry) = entrada_modal(&parent, &builder, move |text| {
+        if let Some(doc) = doc.upgrade()
+            && let Ok(n) = text.trim().parse::<u32>()
+            && n >= 1
+        {
+            doc.goto_line(n);
+            doc.view.grab_focus();
         }
     });
-    ok.connect_clicked({
-        let go = Rc::clone(&go);
-        move |_| go()
-    });
-    entry.connect_activate({
-        let go = Rc::clone(&go);
-        move |_| go()
-    });
-    row.append(&entry);
-    row.append(&ok);
-    win.set_child(Some(&row));
     win.present();
     entry.grab_focus();
 }
@@ -1175,7 +1142,7 @@ pub(crate) fn buscar_no_projeto(ui: &UiRc) {
 
 pub(crate) fn mostrar_repl(ui: &UiRc) {
     mostrar_pagina_inferior(ui, PaginaInferior::Repl);
-    let repl = Rc::clone(&ui.borrow().repl);
+    let repl = ui.borrow().repl.clone();
     repl.garantir();
     repl.focar();
 }

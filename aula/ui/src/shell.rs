@@ -7,28 +7,29 @@ use std::rc::Rc;
 use gtk::gio::{self, prelude::*};
 use gtk::glib;
 use gtk::prelude::*;
-use gtk::{
-    ApplicationWindow, Box as GtkBox, Button, Entry, Label, Orientation, Paned, ScrolledWindow,
-};
+use gtk::{ApplicationWindow, Box as GtkBox, Button, Entry, Label, ScrolledWindow};
+#[cfg(test)]
+use gtk::{Orientation, Paned};
 use sourceview5::LanguageManager;
 
 use crate::docs::Doc;
 use crate::prefs::path_for_display;
 use crate::*;
 
+#[cfg(test)]
 pub(crate) fn editor_panes(
     editor: &impl IsA<gtk::Widget>,
     bottom: &impl IsA<gtk::Widget>,
 ) -> Paned {
-    let pane = Paned::new(Orientation::Vertical);
-    pane.add_css_class("aula-paned");
-    pane.set_wide_handle(false);
+    // Use the production divider policy in the isolated layout tests.
+    recursos::registrar();
+    let builder = gtk::Builder::new();
+    builder
+        .add_objects_from_resource("/dev/expressa/aula/ui/principal.ui", &["divisor_editor"])
+        .unwrap();
+    let pane: Paned = builder.object("divisor_editor").unwrap();
     pane.set_start_child(Some(editor));
     pane.set_end_child(Some(bottom));
-    pane.set_resize_start_child(true);
-    pane.set_resize_end_child(false);
-    pane.set_shrink_start_child(true);
-    pane.set_shrink_end_child(false);
     pane
 }
 
@@ -52,7 +53,7 @@ pub(crate) fn fechar_janelas_filhas(ui: &UiRc) {
 pub(crate) fn open_ajuda(ui: &UiRc) {
     let (panel, focus) = {
         let u = ui.borrow();
-        (Rc::clone(&u.ajuda), gtk::prelude::GtkWindowExt::focus(&u.window))
+        (u.ajuda.clone(), gtk::prelude::GtkWindowExt::focus(&u.window))
     };
     panel.open(focus.as_ref());
 }
@@ -71,23 +72,6 @@ pub(crate) fn add_shortcut(
         f();
         true
     });
-}
-
-pub(crate) fn menu_item(label: &str, action: &str, accel: Option<&str>) -> gio::MenuItem {
-    let item = gio::MenuItem::new(Some(label), Some(action));
-    if let Some(accel) = accel {
-        item.set_attribute_value(
-            "accel",
-            Some(&atalhos::acelerador(accel).as_ref().to_variant()),
-        );
-    }
-    item
-}
-
-pub(crate) fn menu_radio(label: &str, action: &str, target: &str) -> gio::MenuItem {
-    let item = gio::MenuItem::new(Some(label), None);
-    item.set_action_and_target_value(Some(action), Some(&target.to_variant()));
-    item
 }
 
 pub(crate) fn add_win_action(
@@ -237,7 +221,48 @@ pub(crate) fn set_local_project_path(ui: &UiRc, path: &std::path::Path) {
     set_project_path(ui, &path_for_display(path), Some(&full));
 }
 
+/// Both handles come from the same tree. Project refreshes edit the submenu
+/// in place after the builder has been dropped.
+pub(crate) fn load_menubar() -> (gio::Menu, gio::Menu) {
+    let builder = crate::recursos::interface("menus.ui");
+    let menu = |id: &str| {
+        builder
+            .object::<gio::Menu>(id)
+            .unwrap_or_else(|| panic!("menus.ui: menu ausente ou inválido: {id}"))
+    };
+    let principal = menu("principal");
+    let remoto = menu("remoto");
+    localize_menu_accels(&principal);
+    (principal, remoto)
+}
+
+// Only the displayed accelerators need adapting. Shortcut controllers still
+// own keyboard dispatch, including the two meanings of F5.
+fn localize_menu_accels(menu: &gio::Menu) {
+    for i in 0..menu.n_items() {
+        for link in ["section", "submenu"] {
+            if let Some(child) = menu.item_link(i, link) {
+                localize_menu_accels(
+                    child
+                        .downcast_ref::<gio::Menu>()
+                        .expect("menus.ui: menu inválido"),
+                );
+            }
+        }
+        if let Some(key) = menu.item_attribute_value(i, "accel", None)
+            && let Some(key) = key.str()
+            && let std::borrow::Cow::Owned(local) = atalhos::acelerador(key)
+        {
+            let item = gio::MenuItem::from_model(menu, i);
+            item.set_attribute_value("accel", Some(&local.to_variant()));
+            menu.remove(i);
+            menu.insert_item(i, &item);
+        }
+    }
+}
+
 pub(crate) fn install_menubar(
+    model: &gio::Menu,
     win: &ApplicationWindow,
     ui: &UiRc,
     file_scroll: &ScrolledWindow,
@@ -341,129 +366,9 @@ pub(crate) fn install_menubar(
         win.add_action(&action);
     }
 
-    let arquivo = gio::Menu::new();
-    arquivo.append_item(&menu_item("_Novo", "win.novo", Some("<Primary>n")));
-    arquivo.append_item(&menu_item("_Salvar", "win.salvar", Some("<Primary>s")));
-    arquivo.append_item(&menu_item(
-        "_Fechar aba",
-        "win.fechar-aba",
-        Some("<Primary>w"),
-    ));
-    projetos_menu::install(ui, &arquivo);
-    let sair = gio::Menu::new();
-    sair.append_item(&menu_item("Sa_ir", "win.encerrar", Some("<Primary>q")));
-    arquivo.append_section(None, &sair);
-
-    let exec = gio::Menu::new();
-    exec.append_item(&menu_item("_Executar", "win.executar", Some("F5")));
-    exec.append_item(&menu_item("_Depurar", "win.depurar", Some("F6")));
-    exec.append_item(&menu_item("_Parar", "win.parar", None));
-
-    let debug = gio::Menu::new();
-    debug.append_item(&menu_item("_Continuar", "win.continuar", Some("F5")));
-    debug.append_item(&menu_item("_Próximo", "win.proximo", Some("F10")));
-    debug.append_item(&menu_item("E_ntrar", "win.entrar", Some("F11")));
-    debug.append_item(&menu_item(
-        "Sair da _função",
-        "win.sair",
-        Some("<Shift>F11"),
-    ));
-    debug.append_item(&menu_item("Pon_to de parada", "win.ponto", Some("F9")));
-
-    let ver = gio::Menu::new();
-    ver.append_item(&menu_item("_Arquivos", "win.mostrar-arquivos", Some("F7")));
-    ver.append_item(&menu_item(
-        "Painel _depurar",
-        "win.mostrar-painel",
-        Some("F8"),
-    ));
-    ver.append_item(&menu_item(
-        "Painel _inferior",
-        "win.mostrar-inferior",
-        Some("<Primary>j"),
-    ));
-    ver.append_item(&menu_item(
-        "Ar_gumentos",
-        "win.mostrar-argumentos",
-        Some("<Shift>F8"),
-    ));
-    ver.append_item(&menu_item(
-        "Esconder/restaurar painéis",
-        "win.alternar-paineis",
-        Some("<Primary><Shift>F12"),
-    ));
-    ver.append_item(&menu_item("_Buscar", "win.buscar", Some("<Primary>f")));
-    ver.append_item(&menu_item(
-        "Buscar no pro_jeto",
-        "win.buscar-projeto",
-        Some("<Primary><Shift>f"),
-    ));
-    ver.append_item(&menu_item("_REPL", "win.repl", None));
-    ver.append_item(&menu_item(
-        "Ver código executado",
-        "win.ver-fonte-executada",
-        None,
-    ));
-    ver.append_item(&menu_item(
-        "Abrir arquivo do _projeto…",
-        "win.abrir-rapido",
-        Some("<Primary>p"),
-    ));
-    ver.append_item(&menu_item(
-        "_Funções do arquivo…",
-        "win.funcoes",
-        Some("<Primary><Shift>o"),
-    ));
-    ver.append_item(&menu_item(
-        "_Ir para linha",
-        "win.ir-linha",
-        Some("<Primary>g"),
-    ));
-    let aparencia = gio::Menu::new();
-    aparencia.append_item(&menu_item(
-        "Letra _maior",
-        "win.letra-maior",
-        Some("<Primary>equal"),
-    ));
-    aparencia.append_item(&menu_item(
-        "Letra m_enor",
-        "win.letra-menor",
-        Some("<Primary>minus"),
-    ));
-    aparencia.append_item(&menu_item(
-        "_Tamanho normal",
-        "win.letra-normal",
-        Some("<Primary>0"),
-    ));
-    let tema = gio::Menu::new();
-    tema.append_item(&menu_radio("_Claro", "win.tema", "claro"));
-    tema.append_item(&menu_radio("E_scuro", "win.tema", "escuro"));
-    aparencia.append_section(None, &tema);
-    ver.append_section(None, &aparencia);
-    ver.append_item(&menu_item(
-        "_Preferências…",
-        "win.preferencias",
-        Some("<Primary>comma"),
-    ));
-
-    let ajuda = gio::Menu::new();
-    ajuda.append_item(&menu_item("_Tutoriais", "win.tutoriais", None));
-    ajuda.append_item(&menu_item("_Funções nativas", "win.ajuda", Some("F1")));
-    ajuda.append_item(&menu_item(
-        "_Atalhos do teclado",
-        "win.atalhos",
-        Some("<Primary>question"),
-    ));
-
-    let model = gio::Menu::new();
-    model.append_submenu(Some("_Arquivo"), &arquivo);
-    model.append_submenu(Some("_Executar"), &exec);
-    model.append_submenu(Some("_Depurar"), &debug);
-    model.append_submenu(Some("_Ver"), &ver);
-    model.append_submenu(Some("A_juda"), &ajuda);
-
+    projetos_menu::install(ui);
     if let Some(app) = win.application() {
-        app.set_menubar(Some(&model));
+        app.set_menubar(Some(model));
     }
     win.set_show_menubar(true);
     menu_teclado::install(win);
@@ -491,86 +396,6 @@ pub(crate) fn add_shortcut_if(
     ));
 }
 
-pub(crate) fn install_css() {
-    let css = gtk::CssProvider::new();
-    css.load_from_data(
-        "
-        paned.aula-paned > separator {
-            min-width: 4px;
-            min-height: 4px;
-            margin: 0;
-            background-color: alpha(currentColor, 0.12);
-        }
-        flowbox.aula-run-bar { padding: 0; }
-        flowbox.aula-run-bar > flowboxchild { padding: 0; }
-        flowbox.aula-run-bar button:disabled,
-        flowbox.aula-run-bar button:disabled:hover {
-            background-image: none;
-            background-color: alpha(currentColor, 0.08);
-            color: alpha(currentColor, 0.40);
-            border-color: alpha(currentColor, 0.12);
-        }
-        flowbox.aula-run-bar button:disabled label { color: inherit; }
-        menubar { padding: 2px 8px 0 8px; }
-        .aula-ajuda-topo, .aula-ajuda-detalhes { padding: 10px 12px; }
-        .aula-ajuda row { padding: 5px 12px; }
-        .aula-ajuda-assinatura { font-weight: bold; }
-        .aula-ajuda-exemplo {
-            background-color: alpha(currentColor, 0.07);
-            border-radius: 4px;
-            padding: 8px;
-        }
-        paned.aula-paned > separator:hover {
-            background-color: alpha(currentColor, 0.28);
-        }
-        /* GtkSourceView default is 150px; that clips name, params and nativa. */
-        popover.completion > contents,
-        assistant.completion > contents {
-            min-width: 32em;
-        }
-        popover.menu > contents {
-            min-width: 0;
-        }
-        popover.aula-context-menu > contents {
-            min-width: 190px;
-            border-radius: 4px;
-            padding: 4px 0;
-        }
-        popover.aula-context-menu modelbutton,
-        popover.aula-context-menu button.model {
-            min-height: 24px;
-            margin: 0;
-            padding: 2px 12px;
-            border: none;
-            border-radius: 0;
-            background: none;
-            box-shadow: none;
-            outline: none;
-        }
-        popover.aula-context-menu modelbutton:hover,
-        popover.aula-context-menu modelbutton:selected,
-        popover.aula-context-menu modelbutton:focus-visible,
-        popover.aula-context-menu button.model:hover,
-        popover.aula-context-menu button.model:selected,
-        popover.aula-context-menu button.model:focus-visible {
-            background-color: @aula_hover;
-        }
-        popover.aula-context-menu separator {
-            min-height: 1px;
-            margin: 4px 8px;
-            background-color: @aula_border;
-        }
-        ",
-    );
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &css,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
-    }
-}
-
 /// Documents copy created by the installer, if it already exists.
 pub(crate) fn existing_exemplos_dir() -> Option<PathBuf> {
     let mut candidates = Vec::new();
@@ -596,7 +421,7 @@ pub(crate) fn data_dir() -> PathBuf {
         && let Some(dir) = exe.parent()
     {
         let bundled = dir.join("res");
-        if bundled.join("language-specs").is_dir() {
+        if bundled.join("styles").is_dir() {
             return bundled;
         }
         // Cargo runs the editor from the profile directory and tests from its
@@ -605,13 +430,13 @@ pub(crate) fn data_dir() -> PathBuf {
             .ancestors()
             .nth(3)
             .is_some_and(|profile| dir.starts_with(profile))
-            && checkout.join("language-specs").is_dir()
+            && checkout.join("styles").is_dir()
         {
             return checkout;
         }
     }
     let share = PathBuf::from("/usr/share/expressa-aula");
-    if share.join("language-specs").is_dir() {
+    if share.join("styles").is_dir() {
         return share;
     }
     checkout
@@ -685,13 +510,22 @@ pub(crate) fn prepare_runtime_prefix() {
 }
 
 pub(crate) fn language_manager() -> LanguageManager {
-    // GtkSourceView 5 search paths are the folders that *contain* *.lang
-    // files (e.g. .../language-specs), not the parent of that folder.
-    let lm = LanguageManager::default();
-    if let Some(path) = data_dir().join("language-specs").to_str() {
-        lm.prepend_search_path(path);
-    }
+    recursos::registrar();
+    let lm = LanguageManager::new();
+    lm.prepend_search_path("resource:///dev/expressa/aula/language-specs");
     lm
+}
+
+pub(crate) fn style_scheme_manager() -> sourceview5::StyleSchemeManager {
+    recursos::registrar();
+    let schemes = sourceview5::StyleSchemeManager::new();
+    // Resource URIs for style schemes were added in GtkSourceView 5.16.
+    if sourceview5::minor_version() >= 16 {
+        schemes.prepend_search_path("resource:///dev/expressa/aula/styles");
+    } else if let Some(path) = data_dir().join("styles").to_str() {
+        schemes.prepend_search_path(path);
+    }
+    schemes
 }
 
 thread_local! {
@@ -844,70 +678,55 @@ pub(crate) fn parse_run_args(s: &str) -> Vec<String> {
 }
 // ── Dialogs ────────────────────────────────────────────────────────────────
 
-pub(crate) fn perguntar_linha(parent: &impl IsA<gtk::Window>, pergunta: &str) -> Option<String> {
-    let dialog = gtk::Window::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title(pergunta)
-        .default_width(400)
-        .build();
-    let v = GtkBox::new(Orientation::Vertical, 10);
-    v.set_margin_start(16);
-    v.set_margin_end(16);
-    v.set_margin_top(16);
-    v.set_margin_bottom(16);
-    let lbl = Label::new(Some(pergunta));
-    lbl.set_wrap(true);
-    lbl.set_xalign(0.0);
-    let entry = Entry::new();
-    let buttons = GtkBox::new(Orientation::Horizontal, 8);
-    buttons.set_halign(gtk::Align::End);
-    let cancel = Button::with_label("Cancelar");
-    let ok = Button::with_label("OK");
-    ok.add_css_class("suggested-action");
-    buttons.append(&cancel);
-    buttons.append(&ok);
-    v.append(&lbl);
-    v.append(&entry);
-    v.append(&buttons);
-    dialog.set_child(Some(&v));
-
-    let loop_ = glib::MainLoop::new(None, false);
-    let out = Rc::new(RefCell::new(None::<String>));
-    let accept = Rc::new({
-        let loop_q = loop_.clone();
-        let out_q = Rc::clone(&out);
-        let entry_q = entry.clone();
-        let dialog_q = dialog.clone();
-        move || {
-            *out_q.borrow_mut() = Some(entry_q.text().to_string());
-            dialog_q.close();
-            loop_q.quit();
+/// Each opening owns a fresh widget tree. Both confirmation paths use the
+/// entry's activate signal without keeping its parent window alive.
+pub(crate) fn entrada_modal(
+    parent: &impl IsA<gtk::Window>,
+    builder: &gtk::Builder,
+    accept: impl Fn(&str) + 'static,
+) -> (gtk::Window, Entry) {
+    let dialog: gtk::Window = builder.object("janela").expect("janela: GtkWindow");
+    let entry: Entry = builder.object("entrada").expect("entrada: GtkEntry");
+    let ok: Button = builder.object("confirmar").expect("confirmar: GtkButton");
+    dialog.set_transient_for(Some(parent));
+    ok.connect_clicked(glib::clone!(
+        #[weak]
+        entry,
+        move |_| entry.emit_activate()
+    ));
+    entry.connect_activate(glib::clone!(
+        #[weak]
+        dialog,
+        move |entry| {
+            accept(&entry.text());
+            dialog.close();
         }
+    ));
+    (dialog, entry)
+}
+
+pub(crate) fn perguntar_linha(parent: &impl IsA<gtk::Window>, pergunta: &str) -> Option<String> {
+    let builder = crate::recursos::interface("perguntar-linha.ui");
+    let label: Label = builder.object("pergunta").expect("pergunta: GtkLabel");
+    let cancel: Button = builder.object("cancelar").expect("cancelar: GtkButton");
+    let out = Rc::new(RefCell::new(None));
+    let result = Rc::clone(&out);
+    let (dialog, entry) = entrada_modal(parent, &builder, move |text| {
+        *result.borrow_mut() = Some(text.to_owned());
     });
-    {
-        let accept = Rc::clone(&accept);
-        ok.connect_clicked(move |_| accept());
-    }
-    {
-        let accept = Rc::clone(&accept);
-        entry.connect_activate(move |_| accept());
-    }
-    {
-        let loop_c = loop_.clone();
-        let dialog_c = dialog.clone();
-        cancel.connect_clicked(move |_| {
-            dialog_c.close();
-            loop_c.quit();
-        });
-    }
-    {
-        let loop_c = loop_.clone();
-        dialog.connect_close_request(move |_| {
-            loop_c.quit();
-            glib::Propagation::Proceed
-        });
-    }
+    dialog.set_title(Some(pergunta));
+    label.set_text(pergunta);
+    cancel.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| dialog.close()
+    ));
+    let loop_ = glib::MainLoop::new(None, false);
+    let quit = loop_.clone();
+    dialog.connect_close_request(move |_| {
+        quit.quit();
+        glib::Propagation::Proceed
+    });
     dialog.present();
     entry.grab_focus();
     loop_.run();

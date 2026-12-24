@@ -10,6 +10,97 @@ IDE integrada para ser usada por alunos
 | `expressa-aula-server` | Repositório de arquivos: diretórios dos estudantes e local |
 | `expressa-aula` (`aula/ui`) | editor de texto: lista, Executar (F5) / Depurar (F6) no próprio processo |
 
+## Recursos incorporados ao Aula
+
+A compilação requer `glib-compile-resources` no PATH. No Ubuntu, a ferramenta vem em `libglib2.0-dev-bin`. O [build.rs](ui/build.rs) compila o [manifesto](ui/res/aula.gresource.xml) em um único GResource e o Aula o registra uma vez por processo. Ao criar uma interface, folha de estilos ou outro recurso, inclua seu caminho relativo a `aula/ui/res/` no manifesto. O projeto `aula.cmb` serve apenas para edição.
+
+O GtkBuilder carrega as interfaces de `/dev/expressa/aula/ui/`. Cada paleta CSS importa as regras compartilhadas do mesmo diretório. O GtkSourceView lê a gramática incorporada e, a partir da versão 5.16, também os esquemas do editor. Para versões anteriores, incluindo o Ubuntu 24.04, os pacotes mantêm uma cópia de `styles/` em disco.
+
+## Editar a barra de menus
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache. O projeto usa GTK 4.10, a versão mínima do Aula, e referencia [menus.ui](ui/res/ui/menus.ui) por caminho relativo. O fluxo abaixo foi validado com o Cambalache 1.0.3.
+
+1. Na árvore de `menus.ui`, expanda o menu `principal` e escolha um submenu. Para experimentar, abra Ajuda e selecione Tutoriais.
+2. Edite a propriedade `label`. O sublinhado marca o mnemônico. Para mudar a ordem, arraste o item entre os filhos do mesmo submenu. Preserve `action` se o comando continuar o mesmo.
+3. Salve o projeto com Ctrl+S. Confira as alterações em `menus.ui` e `aula.cmb` e versione ambos quando modificados. O Cambalache 1.0.3 grava no projeto o SHA-256 do XML.
+4. Na raiz do repositório, rode `cargo run -p expressa-aula --locked` e confira o menu na janela. Recompile depois de salvar para atualizar o XML incorporado ao executável. O Cambalache é opcional para compilar e executar.
+
+Mantenha os IDs `principal` e `remoto`. O submenu Remoto recebe os projetos em tempo de execução. Os atributos `target` selecionam o tema e `accel` indica o atalho exibido. Os comandos e atalhos efetivos ficam em Rust.
+
+Para conferir o menu em uma tela virtual no Linux, execute na raiz do repositório.
+
+```sh
+xvfb-run -a -s '-screen 0 1920x1080x24' env GDK_BACKEND=x11 GSK_RENDERER=cairo cargo test -p expressa-aula --locked menu -- --test-threads=1
+```
+
+Os [testes do menu](ui/src/menu_contract_tests.rs) conferem também os rótulos e a ordem. Se a edição for experimental, restaure os valores originais e salve de novo antes de rodar os testes. Para uma mudança intencional, revise as expectativas junto com o XML.
+
+## Editar os diálogos de entrada
+
+No mesmo [projeto do Cambalache](ui/res/ui/aula.cmb), abra [ir-para-linha.ui](ui/res/ui/ir-para-linha.ui) para editar o diálogo de Ctrl+G ou [perguntar-linha.ui](ui/res/ui/perguntar-linha.ui) para editar o pedido de nome ao criar, renomear ou salvar um arquivo.
+
+Preserve os IDs `janela`, `entrada` e `confirmar` nas duas telas. O pedido de nome usa também `cancelar` e `pergunta`. O título e o texto da pergunta são definidos pelo Aula ao abrir a janela. Salve o XML e o projeto juntos. Para conferir os diálogos, execute `cargo test -p expressa-aula --locked dialogos_tests` em uma sessão gráfica.
+
+## Editar Preferências
+
+Abra [preferencias.ui](ui/res/ui/preferencias.ui) no projeto [aula.cmb](ui/res/ui/aula.cmb). O contêiner `previa` aparece vazio no Cambalache. O Aula cria a prévia do GtkSourceView ao abrir a janela e preenche a lista de fontes monoespaçadas disponíveis no computador.
+
+Preserve os IDs `janela`, `tema_escuro`, `fonte`, `tamanho`, `previa`, `restaurar` e `fechar`, assim como os vínculos dos rótulos com os controles. Para testar o comportamento em uma sessão gráfica, execute `cargo test -p expressa-aula --locked dialogos_tests::preferencias`.
+
+## Editar a janela principal
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache e selecione [principal.ui](ui/res/ui/principal.ui) → `janela`. As barras de argumentos, busca, execução e status ficam no mesmo arquivo que os divisores e as abas. A busca começa recolhida e a barra de execução começa oculta.
+
+O [carregador](ui/src/app.rs) encontra os controles pelo ID. Ao renomear um controle, atualize também as referências em [main.rs](ui/src/main.rs) e os [testes da janela](ui/src/principal_tests.rs). Alguns espaços ficam vazios na prévia. Ao abrir a janela, o Aula encaixa a árvore de arquivos, os editores, o console, o REPL, os gráficos, a busca no projeto, a ajuda e o depurador.
+
+Nos divisores `GtkPaned`, mantenha os filhos nas propriedades `start-child` e `end-child`. Com elementos `<child>`, o GTK pode redefinir as opções de redimensionamento durante a montagem e deixar o editor com apenas um pixel de largura.
+
+## Editar a busca no projeto
+
+No Cambalache, abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [busca-projeto.ui](ui/res/ui/busca-projeto.ui) → `ExpressaPainelBusca`. Esse é o painel de Ctrl+Shift+F. A barra de busca de Ctrl+F fica em `principal.ui`.
+
+O template define os controles e seus sinais. Ao renomear um controle ou o destino de um sinal, atualize também o campo `#[template_child]` ou o método `#[template_callback]` correspondente em [busca_projeto.rs](ui/src/busca_projeto.rs). A lista de resultados é preenchida durante a busca. Recompile o Aula para incorporar o XML atualizado ao GResource.
+
+## Editar o painel de ajuda
+
+No Cambalache, abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [ajuda.ui](ui/res/ui/ajuda.ui) → `ExpressaPainelAjuda`. O template define a busca de funções nativas, a lista, os detalhes e os botões de copiar e fechar. O painel começa oculto.
+
+O [código do painel](ui/src/ajuda.rs) cria as linhas de resultados, preenche os detalhes e controla os atalhos Esc, ↑ e ↓. Os rótulos de acessibilidade da busca e do botão de fechar também ficam em Rust porque o Cambalache 1.0.3 os remove ao salvar o XML.
+
+## Editar o REPL
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [repl.ui](ui/res/ui/repl.ui) → `ExpressaPainelRepl`. O template contém a área de rolagem e os botões Parar, Limpar e Reiniciar. O Aula insere o console na área de rolagem e inicia o interpretador ao usar o REPL.
+
+## Editar o painel de depuração
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [depuracao.ui](ui/res/ui/depuracao.ui) → `ExpressaPainelDepuracao`. O template define o campo de observação, os botões e as colunas de Observados, Variáveis e Pilha. Cada atributo `text` aponta para a coluna correspondente do modelo, preenchido em [depuracao.rs](ui/src/depuracao.rs) quando a execução pausa.
+
+## Editar a seleção de projetos remotos
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache e selecione [selecionar-projeto.ui](ui/res/ui/selecionar-projeto.ui) → `janela`. A lista é preenchida com os projetos do aluno ao abrir o diálogo.
+
+## Editar a conexão ao servidor remoto
+
+No [projeto do Cambalache](ui/res/ui/aula.cmb), selecione [servidor-remoto.ui](ui/res/ui/servidor-remoto.ui) → `janela` para editar os campos de endereço e aluno e os botões de conexão.
+
+## Editar a janela de sincronização
+
+No [projeto do Cambalache](ui/res/ui/aula.cmb), selecione [sincronizacao.ui](ui/res/ui/sincronizacao.ui) → `janela`. O Aula preenche a origem do projeto e os resumos de arquivos e edições ao abrir ou atualizar a janela.
+
+## Editar as opções e a comparação de conflito
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache. Em [conflito.ui](ui/res/ui/conflito.ui), a ordem dos botões corresponde às respostas em [conflitos.rs](ui/src/conflitos.rs). Em [comparar-conflito.ui](ui/res/ui/comparar-conflito.ui), edite a janela que mostra a aba e a versão salva lado a lado.
+
+## Editar o seletor e a janela de atalhos
+
+Abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [seletor.ui](ui/res/ui/seletor.ui) ou [atalhos.ui](ui/res/ui/atalhos.ui). O Aula preenche os resultados do seletor conforme a consulta e as seções de atalhos com as teclas da plataforma.
+
+## Editar os estilos
+
+As paletas [clara](ui/res/css/claro.css) e [escura](ui/res/css/escuro.css) definem as mesmas cores simbólicas. Para alterar uma cor, edite a paleta. Para mudar um seletor nos dois temas, edite [base.css](ui/res/css/base.css) ou [componentes.css](ui/res/css/componentes.css). As regras específicas dos componentes vêm por último.
+
+O Aula incorpora os arquivos ao compilar. Recompile para ver as mudanças. A família da fonte e o tamanho usado pelo zoom vêm das preferências e têm prioridade sobre essas regras. Para verificar os temas com uma tela virtual, execute `xvfb-run -a cargo test -p expressa-aula --locked app_theme_controls`.
+
 ## Layout no disco
 
 ```text

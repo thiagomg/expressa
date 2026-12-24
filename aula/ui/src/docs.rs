@@ -846,8 +846,35 @@ fn ring_pixbuf() -> gtk::gdk_pixbuf::Pixbuf {
     pb
 }
 
+// GtkSourceView 5.12 and 5.18 retain the view through both the gutter
+// renderers and the lines cached by the last snapshot. Hiding line numbers
+// only toggles visibility. Detach the renderers and flush that last snapshot
+// once, when the document is gone and its gutter will never be used again.
+fn release_editor_gutter(view: &SourceView) {
+    if !matches!(sourceview5::minor_version(), 12 | 18) {
+        return;
+    }
+    let gutter = sourceview5::prelude::ViewExt::gutter(view, gtk::TextWindowType::Left);
+    let mut child = gutter.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        if let Some(renderer) = widget.downcast_ref::<sourceview5::GutterRenderer>() {
+            gutter.remove(renderer);
+        }
+    }
+    let widget = gutter.upcast_ref::<gtk::Widget>();
+    let snapshot = gtk::Snapshot::new();
+    // SAFETY: both objects are live on the GTK thread. The gutter's snapshot
+    // vfunc clears its cached lines and returns immediately with no renderers.
+    // snapshot_child skips unmapped widgets, including inactive tabs.
+    if let Some(draw) = widget.class().as_ref().snapshot {
+        unsafe { draw(widget.as_ptr(), snapshot.as_ptr()) };
+    }
+}
+
 impl Drop for Doc {
     fn drop(&mut self) {
+        release_editor_gutter(&self.view);
         esquecer_analise(self.analysis_id.get());
         if let Some(id) = self.diag_timer.get_mut().take() {
             id.remove();

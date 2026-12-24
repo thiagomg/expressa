@@ -1,0 +1,45 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Created with Cambalache 1.0.3 -->
+<interface>
+  <!-- interface-name repl.ui -->
+  <requires lib="gtk" version="4.10"/>
+  <template class="ExpressaPainelRepl" parent="GtkBox">
+    <property name="orientation">vertical</property>
+    <property name="spacing">4</property>
+    <child>
+      <object class="GtkScrolledWindow" id="rolagem">
+        <property name="hexpand">true</property>
+        <property name="min-content-height">56</property>
+        <property name="vexpand">true</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="margin-bottom">4</property>
+        <property name="margin-end">6</property>
+        <property name="margin-start">6</property>
+        <property name="spacing">6</property>
+        <child>
+          <object class="GtkButton" id="btn_parar">
+            <property name="label">Parar</property>
+            <property name="sensitive">false</property>
+            <signal name="clicked" handler="parar_e_focar" swapped="True"/>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="limpar">
+            <property name="label">Limpar</property>
+            <signal name="clicked" handler="limpar_e_focar" swapped="True"/>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="reiniciar">
+            <property name="label">Reiniciar</property>
+            <property name="tooltip-text">Começa de novo: esquece as variáveis</property>
+            <signal name="clicked" handler="reiniciar" swapped="True"/>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

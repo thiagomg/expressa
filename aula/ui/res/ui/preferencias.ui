@@ -1,0 +1,113 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<!-- Created with Cambalache 1.0.3 -->
+<interface>
+  <!-- interface-name preferencias.ui -->
+  <requires lib="gtk" version="4.10"/>
+  <object class="GtkWindow" id="janela">
+    <property name="default-width">460</property>
+    <property name="destroy-with-parent">true</property>
+    <property name="modal">true</property>
+    <property name="title">Preferências</property>
+    <child>
+      <object class="GtkBox">
+        <property name="margin-bottom">20</property>
+        <property name="margin-end">20</property>
+        <property name="margin-start">20</property>
+        <property name="margin-top">20</property>
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">16</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="hexpand">true</property>
+                <property name="label">_Tema escuro</property>
+                <property name="mnemonic-widget">tema_escuro</property>
+                <property name="use-underline">true</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkSwitch" id="tema_escuro"/>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSeparator"/>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">Editor e console</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">16</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="hexpand">true</property>
+                <property name="label">_Fonte</property>
+                <property name="mnemonic-widget">fonte</property>
+                <property name="use-underline">true</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkDropDown" id="fonte">
+                <property name="enable-search">true</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">16</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="hexpand">true</property>
+                <property name="label">T_amanho (pt)</property>
+                <property name="mnemonic-widget">tamanho</property>
+                <property name="use-underline">true</property>
+                <property name="xalign">0</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkSpinButton" id="tamanho">
+                <property name="numeric">true</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkScrolledWindow" id="previa">
+            <property name="has-frame">true</property>
+            <property name="min-content-height">132</property>
+            <property name="vexpand">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkButton" id="restaurar">
+                <property name="label">Restaurar fonte e tamanho</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="fechar">
+                <property name="halign">end</property>
+                <property name="hexpand">true</property>
+                <property name="label">Fechar</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>

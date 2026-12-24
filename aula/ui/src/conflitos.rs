@@ -4,11 +4,11 @@
 use crate::docs::Doc;
 use crate::store::{Expected, TextSnapshot};
 use crate::{UiRc, all_docs, async_result, perguntar_linha, set_status};
-use gtk::{gio, prelude::*};
+use gtk::{gio, glib, prelude::*};
 use std::rc::Rc;
 
 mod resposta {
-    pub const CANCELAR: i32 = 0;
+    // Button positions in conflito.ui.
     pub const COMPARAR: i32 = 1;
     pub const RECARREGAR: i32 = 2;
     pub const SALVAR_COMO: i32 = 3;
@@ -56,20 +56,10 @@ fn mostrar_com_snapshot(ui: &UiRc, doc: &Rc<Doc>, snapshot: Option<TextSnapshot>
     } else {
         "O arquivo foi removido. Suas alterações continuam na aba. Substituir recria o arquivo somente se o nome ainda estiver livre."
     };
-    let dialog = gtk::AlertDialog::builder()
-        .modal(true)
-        .message(format!("Conflito ao salvar {name}"))
-        .detail(detail)
-        .buttons([
-            "Cancelar",
-            "Comparar",
-            "Recarregar",
-            "Salvar como…",
-            "Substituir",
-        ])
-        .cancel_button(resposta::CANCELAR)
-        .default_button(resposta::COMPARAR)
-        .build();
+    let builder = crate::recursos::interface("conflito.ui");
+    let dialog: gtk::AlertDialog = builder.object("opcoes").expect("opcoes: GtkAlertDialog");
+    dialog.set_message(&format!("Conflito ao salvar {name}"));
+    dialog.set_detail(detail);
     let window = ui.borrow().window.clone();
     let ui = Rc::clone(ui);
     let doc = Rc::clone(doc);
@@ -113,54 +103,107 @@ fn documento_atual(ui: &UiRc, doc: &Rc<Doc>, name: &str) -> bool {
 fn comparar(ui: &UiRc, doc: &Rc<Doc>, snapshot: Option<TextSnapshot>) {
     let compared_name = doc.name();
     let parent = ui.borrow().window.clone();
-    let window = gtk::Window::builder()
-        .title(format!("Comparar — {}", doc.name()))
-        .transient_for(&parent)
-        .destroy_with_parent(true)
-        .modal(true)
-        .default_width(960)
-        .default_height(600)
-        .build();
-    let columns = gtk::Paned::new(gtk::Orientation::Horizontal);
-    let column = |title: &str, text: &str| {
-        let column = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        column.append(&gtk::Label::new(Some(title)));
-        let view = gtk::TextView::builder()
-            .monospace(true)
-            .editable(false)
-            .cursor_visible(false)
-            .build();
-        view.buffer().set_text(text);
-        column.append(
-            &gtk::ScrolledWindow::builder()
-                .vexpand(true)
-                .hexpand(true)
-                .child(&view)
-                .build(),
-        );
-        column
-    };
-    columns.set_start_child(Some(&column("Sua aba (preservada)", &doc.text())));
-    columns.set_end_child(Some(&column(
-        "Arquivo salvo",
+    let builder = crate::recursos::interface("comparar-conflito.ui");
+    let window: gtk::Window = builder.object("comparacao").expect("comparacao: GtkWindow");
+    let aba: gtk::TextView = builder.object("aba").expect("aba: GtkTextView");
+    let salvo: gtk::TextView = builder.object("salvo").expect("salvo: GtkTextView");
+    let back: gtk::Button = builder.object("voltar").expect("voltar: GtkButton");
+    window.set_transient_for(Some(&parent));
+    window.set_title(Some(&format!("Comparar — {compared_name}")));
+    aba.buffer().set_text(&doc.text());
+    salvo.buffer().set_text(
         snapshot
             .as_ref()
             .map_or("O arquivo foi removido.", |s| s.text.as_str()),
-    )));
-    columns.set_position(window.default_width() / 2);
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
-    body.append(&columns);
-    let back = gtk::Button::with_label("Voltar às opções de conflito");
-    let (ui, doc, close) = (Rc::clone(ui), Rc::clone(doc), window.clone());
-    back.connect_clicked(move |_| {
-        close.close();
-        // Keep the revision actually displayed. Re-reading here would silently
-        // approve an external change made while the comparison was open.
-        if documento_atual(&ui, &doc, &compared_name) {
-            mostrar_com_snapshot(&ui, &doc, snapshot.clone());
+    );
+    let (ui, doc) = (Rc::clone(ui), Rc::clone(doc));
+    back.connect_clicked(glib::clone!(
+        #[weak]
+        window,
+        move |_| {
+            window.close();
+            // Keep the revision actually displayed. Re-reading here would silently
+            // approve an external change made while the comparison was open.
+            if documento_atual(&ui, &doc, &compared_name) {
+                mostrar_com_snapshot(&ui, &doc, snapshot.clone());
+            }
         }
-    });
-    body.append(&back);
-    window.set_child(Some(&body));
+    ));
     window.present();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gtk_test::{control, dialog_for, dispose, spin_until};
+
+    #[test]
+    fn comparar_mostra_as_duas_versoes_e_voltar_preserva_a_aba() {
+        crate::gtk_test::run(|| {
+            let (ui, _dir, _app) = crate::gtk_test::ui();
+            let parent = ui.borrow().window.clone();
+            parent.present();
+            let doc = crate::open_doc(&ui, Some("a.lep".into()), "base");
+            doc.buffer.set_text("edição local");
+            let builder = crate::recursos::interface("conflito.ui");
+            let alert: gtk::AlertDialog = builder.object("opcoes").unwrap();
+            assert_eq!(
+                alert
+                    .buttons()
+                    .iter()
+                    .map(|b| b.as_str())
+                    .collect::<Vec<_>>(),
+                [
+                    "Cancelar",
+                    "Comparar",
+                    "Recarregar",
+                    "Salvar como…",
+                    "Substituir"
+                ]
+            );
+            assert_eq!(alert.cancel_button(), 0);
+            assert_eq!(alert.default_button(), resposta::COMPARAR);
+            for disk in [Some("versão no disco"), None] {
+                let snapshot = disk.map(|s| TextSnapshot {
+                    text: s.into(),
+                    revision: None,
+                });
+                mostrar_com_snapshot(&ui, &doc, snapshot);
+                let options = dialog_for(&parent).downcast::<gtk::Dialog>().unwrap();
+                options.response(gtk::ResponseType::Other(resposta::COMPARAR as u16));
+                drop(options);
+                spin_until(|| {
+                    gtk::Window::list_toplevels()
+                        .into_iter()
+                        .filter_map(|w| w.downcast::<gtk::Window>().ok())
+                        .any(|w| w.title().as_deref() == Some("Comparar — a.lep"))
+                });
+                let comparison = dialog_for(&parent);
+                for (id, expected) in [
+                    ("aba", "edição local"),
+                    ("salvo", disk.unwrap_or("O arquivo foi removido.")),
+                ] {
+                    let view = control::<gtk::TextView>(&comparison, id);
+                    assert!(!view.is_editable());
+                    let b = view.buffer();
+                    assert_eq!(b.text(&b.start_iter(), &b.end_iter(), false), expected);
+                }
+                let weak = comparison.downgrade();
+                control::<gtk::Button>(&comparison, "voltar").emit_clicked();
+                drop(comparison);
+                spin_until(|| weak.upgrade().is_none());
+                let options = dialog_for(&parent).downcast::<gtk::Dialog>().unwrap();
+                options.response(gtk::ResponseType::Other(0));
+                drop(options);
+                spin_until(|| {
+                    !gtk::Window::list_toplevels()
+                        .into_iter()
+                        .filter_map(|w| w.downcast::<gtk::Window>().ok())
+                        .any(|w| w.transient_for().as_ref() == Some(parent.upcast_ref()))
+                });
+                assert_eq!(doc.text(), "edição local");
+            }
+            dispose(&ui);
+        });
+    }
 }

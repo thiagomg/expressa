@@ -1,12 +1,7 @@
 //! Project navigation menus and asynchronous refresh of the active server.
 use crate::*;
 
-pub fn install(ui: &UiRc, arquivo: &gio::Menu) {
-    let local = gio::Menu::new();
-    local.append(Some("Abrir projeto…"), Some("win.pasta"));
-    local.append(Some("Projetos recentes"), Some("win.recentes"));
-    arquivo.append_submenu(Some("Local"), &local);
-    arquivo.append_submenu(Some("Remoto"), &ui.borrow().remote_menu);
+pub fn install(ui: &UiRc) {
     let action = gio::SimpleAction::new_stateful("projetos-abertos", None, &false.to_variant());
     let weak = Rc::downgrade(ui);
     action.connect_change_state(move |a, state| {
@@ -198,3 +193,7 @@ mod tests {
         assert_eq!(labels(&projects), ["✓ new"]);
     }
 }
+
+#[cfg(test)]
+#[path = "menu_contract_tests.rs"]
+mod menu_contract_tests;
