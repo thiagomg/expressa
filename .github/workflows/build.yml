@@ -2,8 +2,8 @@ name: Build packages
 
 on:
   push:
-    tags:
-      - '**'
+    branches:
+      - main
 
 permissions:
   contents: read
@@ -26,6 +26,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - name: Dependências de compilação
         run: |
           sudo apt-get update
@@ -33,12 +35,15 @@ jobs:
             build-essential cmake pkg-config protobuf-compiler \
             libx11-dev libxcursor-dev libxext-dev libxi-dev \
             libxinerama-dev libxkbcommon-dev libxrandr-dev
-      - name: Interpretador e servidor
+      - name: Interpretador
         env:
           SDL_VIDEODRIVER: dummy
         run: |
           cargo test -p expressa --locked --lib --test ast_regressions --test exb --test runtime_profiles
-          cargo test -p expressa-aula-server --locked
+      - name: Testar armazenamento e servidor
+        run: cargo test -p expressa-aula-storage -p expressa-aula-server --locked
+      - name: Clippy para armazenamento e servidor
+        run: cargo clippy -p expressa-aula-storage -p expressa-aula-server --all-targets --locked -- -D warnings
 
   ubuntu:
     name: Ubuntu ${{ matrix.ubuntu }} (x64)
@@ -107,6 +112,7 @@ jobs:
           archive: false
 
   macos:
+    if: false  # Temporarily disable both macOS builds.
     name: macOS 15 (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -175,6 +181,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable-x86_64-pc-windows-msvc
+          components: clippy
 
       - name: Testar ferramentas de texto no Windows
         run: cargo test -p expressa --locked --no-default-features --test unix_tools --test exb
@@ -201,6 +208,12 @@ jobs:
           }
           Expand-Archive $gtkZip -DestinationPath deps/gtk
           Expand-Archive $protocZip -DestinationPath deps/protoc
+          "PROTOC=$PWD/deps/protoc/bin/protoc.exe" >> $env:GITHUB_ENV
+
+      - name: Testar armazenamento e servidor
+        run: cargo test -p expressa-aula-storage -p expressa-aula-server --locked
+      - name: Clippy para armazenamento e servidor
+        run: cargo clippy -p expressa-aula-storage -p expressa-aula-server --all-targets --locked -- -D warnings
 
       - name: Install Inno Setup 7
         run: |

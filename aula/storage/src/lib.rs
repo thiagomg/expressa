@@ -1,11 +1,12 @@
 //! Shared conditional, atomic project-file saves. Cooperative writers serialize
-//! on a stable directory lock (not the replaced inode). External programs that
+//! on a stable per-file lock (not the replaced inode). External programs that
 //! ignore that lock can still race the final check; no filesystem CAS is claimed.
 
 use sha2::{Digest, Sha256};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 
 const LOCK_NAME: &str = ".expressa-save.lock";
 const TEMP_PREFIX: &str = ".expressa-save-";
@@ -14,11 +15,131 @@ const OUTPUT_EXTENSION_CHARS: usize = 16;
 /// Largest existing file whose revision is hashed during a save.
 const REVISAO_MAXIMA: u64 = 32 * 1024 * 1024;
 
-/// Coordinates local rename/delete with saves in the same editor process.
-/// The directory file lock additionally serializes cooperating processes.
-pub fn mutation_lock() -> std::sync::MutexGuard<'static, ()> {
-    static MUTATIONS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    MUTATIONS.lock().unwrap_or_else(|e| e.into_inner())
+// Saves may overlap, but local rename/delete must exclude all saves.
+static MUTATIONS: RwLock<()> = RwLock::new(());
+
+pub fn mutation_lock() -> std::sync::RwLockWriteGuard<'static, ()> {
+    MUTATIONS.write().unwrap_or_else(|e| e.into_inner())
+}
+
+fn lock_dir() -> io::Result<PathBuf> {
+    let absolute_env = |name| {
+        std::env::var_os(name)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    #[cfg(windows)]
+    let base = absolute_env("LOCALAPPDATA");
+    #[cfg(not(windows))]
+    let base = absolute_env("XDG_CACHE_HOME").or_else(|| {
+        std::env::home_dir().filter(|p| p.is_absolute()).map(|p| {
+            p.join(if cfg!(target_os = "macos") {
+                "Library/Caches"
+            } else {
+                ".cache"
+            })
+        })
+    });
+    let base = base.ok_or_else(|| io::Error::other("pasta de cache indisponível"))?;
+    Ok(base.join("expressa").join("locks"))
+}
+
+// Canonicalize only the parent so creation and subsequent replacements use
+// the same key. Fold case on platforms with typically case-insensitive paths.
+fn lock_id(parent: &Path, path: &Path) -> io::Result<String> {
+    let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let target = parent.canonicalize()?.join(name);
+    #[cfg(any(windows, target_os = "macos"))]
+    let target = PathBuf::from(target.to_string_lossy().to_lowercase());
+    // Distinguish staging files from writers using another user's cache.
+    let mut key = lock_dir()?.as_os_str().as_encoded_bytes().to_vec();
+    key.push(0);
+    key.extend_from_slice(target.as_os_str().as_encoded_bytes());
+    Ok(sha256_hex(&key))
+}
+
+fn open_lock(id: &str, create: bool) -> io::Result<fs::File> {
+    let dir = lock_dir()?;
+    if create {
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.recursive(true).create(&dir)?;
+    }
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(create)
+        .truncate(false)
+        .open(dir.join(format!("{id}.lock")))
+}
+
+/// Best-effort migration of the empty directory locks left by older Aula versions.
+/// Never create a lock here or block a project scan on an older writer.
+pub fn cleanup_legacy_lock(dir: &Path) {
+    let path = dir.join(LOCK_NAME);
+    let Ok(meta) = fs::symlink_metadata(&path) else {
+        return;
+    };
+    if !meta.is_file() || meta.len() != 0 {
+        return;
+    }
+    let Ok(file) = OpenOptions::new().read(true).write(true).open(&path) else {
+        return;
+    };
+    if file.try_lock().is_err() {
+        return;
+    }
+    let Ok(current) = fs::symlink_metadata(&path) else {
+        return;
+    };
+    if !current.is_file() || current.len() != 0 {
+        return;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(locked) = file.metadata() else { return };
+        if (current.dev(), current.ino()) != (locked.dev(), locked.ino()) {
+            return;
+        }
+    }
+    let _ = fs::remove_file(path);
+}
+
+const STAGING_PREFIX: &str = ".expressa-save-v1-";
+
+/// Remove only recognized staging files whose writer lock is available.
+/// Leave unknown files (including Windows recovery backups) untouched.
+pub fn cleanup_staging_file(path: &Path) -> io::Result<()> {
+    let Some((id, suffix)) = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .and_then(|n| n.strip_prefix(STAGING_PREFIX))
+        .and_then(|n| n.split_once('-'))
+    else {
+        return Ok(());
+    };
+    if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) || suffix.is_empty() {
+        return Ok(());
+    }
+    let lock = match open_lock(id, false) {
+        Ok(lock) => lock,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    match lock.try_lock() {
+        Ok(()) => (),
+        Err(fs::TryLockError::WouldBlock) => return Ok(()),
+        Err(fs::TryLockError::Error(e)) => return Err(e),
+    }
+    if fs::symlink_metadata(path)?.is_file() {
+        fs::remove_file(path)?;
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,13 +195,14 @@ pub struct Saved {
 }
 
 pub fn revision(bytes: &[u8]) -> String {
-    format!(
-        "sha256:{}",
-        Sha256::digest(bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>()
-    )
+    format!("sha256:{}", sha256_hex(bytes))
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 pub fn read(path: &Path) -> io::Result<Snapshot> {
@@ -188,7 +310,7 @@ fn nome_de_dispositivo(segmento: &str) -> bool {
 }
 
 pub fn save(path: &Path, bytes: &[u8], expected: &Expected) -> Result<Saved, SaveError> {
-    let _mutation = mutation_lock();
+    let _mutation = MUTATIONS.read().unwrap_or_else(|e| e.into_inner());
     save_before_publish(path, bytes, expected, || Ok(()))
 }
 
@@ -211,7 +333,7 @@ fn check(path: &Path, expected: &Expected) -> Result<(), SaveError> {
 
 /// Hash of an existing file, streamed. A directory is `IsADirectory`. A file
 /// past [`REVISAO_MAXIMA`] is `InvalidData` so a dataset is not read three
-/// times while the project lock is held.
+/// times while the file lock is held.
 fn revisao_existente(path: &Path) -> io::Result<String> {
     use std::io::Read;
     let meta = fs::symlink_metadata(path)?;
@@ -285,17 +407,14 @@ fn save_before_publish(
         check(path, expected)?;
     }
     fs::create_dir_all(parent)?;
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(parent.join(LOCK_NAME))?;
+    cleanup_legacy_lock(parent);
+    let id = lock_id(parent, path)?;
+    let lock = open_lock(&id, true)?;
     lock.lock()?;
     check(path, expected)?;
     let permissions = writable_permissions(path)?;
     let mut temp = tempfile::Builder::new()
-        .prefix(TEMP_PREFIX)
+        .prefix(&format!("{STAGING_PREFIX}{id}-"))
         .tempfile_in(parent)?;
     temp.write_all(bytes)?;
     if let Some(permissions) = &permissions {
@@ -476,6 +595,61 @@ pub fn write_replacing(path: &Path, bytes: &[u8]) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_cleanup_only_removes_idle_empty_regular_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path();
+        let path = parent.join(LOCK_NAME);
+        let active = fs::File::create(&path).unwrap();
+        active.lock().unwrap();
+        cleanup_legacy_lock(parent);
+        assert!(path.exists());
+        drop(active);
+        save(&parent.join("a.lep"), b"a", &Expected::Missing).unwrap();
+        assert!(!path.exists());
+        fs::write(&path, b"keep").unwrap();
+        cleanup_legacy_lock(parent);
+        assert_eq!(fs::read(&path).unwrap(), b"keep");
+        #[cfg(unix)]
+        {
+            fs::remove_file(&path).unwrap();
+            let target = parent.join("empty");
+            fs::write(&target, b"").unwrap();
+            std::os::unix::fs::symlink(&target, &path).unwrap();
+            cleanup_legacy_lock(parent);
+            assert!(path.is_symlink());
+        }
+    }
+
+    #[test]
+    fn staging_cleanup_respects_independent_file_locks() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = dir.path();
+        let a = parent.join("a.lep");
+        let b = parent.join("b.lep");
+        let id = lock_id(parent, &a).unwrap();
+        save_before_publish(&a, b"a", &Expected::Missing, || {
+            let live = fs::read_dir(parent)?.next().unwrap()?.path();
+            let same = open_lock(&lock_id(&parent.join("."), &a)?, false)?;
+            assert!(matches!(same.try_lock(), Err(fs::TryLockError::WouldBlock)));
+            let other = lock_id(parent, &b)?;
+            let free = open_lock(&other, true)?;
+            free.try_lock()?;
+            free.unlock()?;
+            let orphan = parent.join(format!("{STAGING_PREFIX}{other}-orphan"));
+            fs::write(&orphan, b"b")?;
+            cleanup_staging_file(&live)?;
+            cleanup_staging_file(&orphan)?;
+            assert!(live.exists());
+            assert!(!orphan.exists());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(lock_id(parent, &a).unwrap(), id);
+        assert_eq!(fs::read_dir(parent).unwrap().count(), 1);
+        assert!(!parent.join(LOCK_NAME).exists());
+    }
 
     #[test]
     fn write_replacing_creates_then_overwrites_without_leaving_a_temp_file() {

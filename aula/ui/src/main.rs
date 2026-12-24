@@ -8,6 +8,7 @@ mod analysis;
 mod app;
 mod assist;
 mod atalhos;
+mod atualizacoes;
 mod background;
 mod busca_projeto;
 mod cartesiano;
@@ -663,6 +664,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     sessao::iniciar_copias(&ui);
     win.maximize();
     win.present();
+    atualizacoes::verificar(&layout);
     schedule_raise();
     {
         let ui_p = Rc::clone(&ui);

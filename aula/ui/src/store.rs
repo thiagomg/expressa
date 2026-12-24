@@ -325,6 +325,7 @@ fn walk(dir: &Path, root: &Path, out: &mut Vec<TreeEntry>) -> Result<(), String>
     if dir.strip_prefix(root).map_or(0, |p| p.components().count()) > MAX_TREE_DEPTH {
         return Err("projeto com pastas profundas demais".into());
     }
+    storage::cleanup_legacy_lock(dir);
     let mut entries = std::fs::read_dir(dir)
         .map_err(|e| e.to_string())?
         .take(MAX_TREE_ENTRIES + 1)
@@ -483,7 +484,10 @@ mod tests {
         std::fs::write(root.join(".git/config"), "x\n").unwrap();
         std::fs::write(root.join("target/a.o"), "x\n").unwrap();
         let files = Files::Local(root.clone());
+        let legacy = root.join("src/.expressa-save.lock");
+        std::fs::write(&legacy, b"").unwrap();
         let tree = files.list_tree("").unwrap();
+        assert!(!legacy.exists());
         let paths: Vec<_> = tree.iter().map(|e| e.path.as_str()).collect();
         assert!(paths.contains(&"src"));
         assert!(paths.iter().any(|p| p.ends_with("ola.lep")));
