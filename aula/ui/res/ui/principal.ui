@@ -245,6 +245,28 @@
           </object>
         </child>
         <child>
+          <object class="GtkBox" id="aviso_atualizacao">
+            <property name="halign">end</property>
+            <property name="margin-end">8</property>
+            <property name="spacing">4</property>
+            <property name="visible">false</property>
+            <child>
+              <object class="GtkLinkButton" id="link_atualizacao">
+                <property name="uri">https://expressa.blogaro.com.br/page/downloads/</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="dispensar_atualizacao">
+                <property name="icon-name">window-close-symbolic</property>
+                <property name="tooltip-text">Dispensar aviso de atualização</property>
+                <style>
+                  <class name="flat"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
           <object class="GtkBox" id="barra_status">
             <property name="margin-bottom">6</property>
             <property name="margin-end">8</property>

@@ -157,6 +157,18 @@ Salvar grava a versão enviada ao iniciar a operação. Se você continuar digit
 
 Leituras de texto aceitam até 8 MiB em projetos locais; o servidor aceita até 3 MiB por arquivo de texto. O servidor recusa gravações acima desse limite antes de substituir o arquivo existente. Listagens têm limite de 20000 entradas e 64 níveis de pastas.
 
+## Aviso de atualização
+
+A Aula verifica em segundo plano se há uma versão estável mais recente após abrir a janela. Quando encontra uma atualização, aparece um aviso acima da barra inferior com um link para a página de download. O aviso pode ser dispensado, e a edição continua disponível enquanto a consulta está em andamento. Falhas de conexão passam em silêncio.
+
+Para testar com o endpoint local no Linux, execute:
+
+```bash
+EXPRESSA_UPDATE_URL=http://127.0.0.1:8001/updates/latest/ cargo run -p expressa-aula
+```
+
+No Windows, defina `$env:EXPRESSA_UPDATE_URL` antes de iniciar a Aula. O endpoint retorna JSON no formato `{"expressa":"0.6.1"}`. Disponibilize os instaladores na [página de downloads da Expressa](https://expressa.blogaro.com.br/page/downloads/) antes de anunciar a nova versão no endpoint.
+
 ## Subir o servidor
 
 O editor **não** inicia o `expressa-aula-server` e fechar a IDE não o encerra. O servidor precisa já estar no ar. Em casa, no loopback, com uma pasta absoluta (o padrão `./aula-data` é relativo à pasta de trabalho; um atalho pode gravar os dados dos alunos em `Program Files` ou em `/usr/bin`):
