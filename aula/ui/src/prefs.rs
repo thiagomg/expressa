@@ -82,7 +82,7 @@ impl Default for Prefs {
             font_size: DEFAULT_FONT,
             dark: false,
             exemplos_perguntados: false,
-            mostrar_argumentos: true,
+            mostrar_argumentos: false,
             mostrar_painel: true,
             mostrar_inferior: true,
             pasta: String::new(),
@@ -102,7 +102,11 @@ fn path() -> PathBuf {
 
 impl Prefs {
     pub fn parse(text: &str) -> Self {
-        let mut p = Self::default();
+        // Profiles written before panel preferences existed showed arguments.
+        let mut p = Self {
+            mostrar_argumentos: !text.trim().is_empty(),
+            ..Self::default()
+        };
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
@@ -464,6 +468,7 @@ mod tests {
              recente=lixo\n",
         );
         let expect = Prefs {
+            mostrar_argumentos: true,
             font_family: "JetBrains Mono".into(),
             font_size: 18,
             dark: true,

@@ -49,7 +49,7 @@ Preserve os IDs `janela`, `tema_escuro`, `fonte`, `tamanho`, `previa`, `restaura
 
 ## Editar a janela principal
 
-Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache e selecione [principal.ui](ui/res/ui/principal.ui) → `janela`. As barras de argumentos, busca, execução e status ficam no mesmo arquivo que os divisores e as abas. A busca começa recolhida e a barra de execução começa oculta.
+Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache e selecione [principal.ui](ui/res/ui/principal.ui) → `janela`. As barras de argumentos, busca, execução e status ficam no mesmo arquivo que os divisores e as abas. A busca aparece ao pesquisar e a barra de depuração aparece ao depurar. Em perfis novos, a barra de argumentos começa oculta.
 
 O [carregador](ui/src/app.rs) encontra os controles pelo ID. Ao renomear um controle, atualize também as referências em [main.rs](ui/src/main.rs) e os [testes da janela](ui/src/principal_tests.rs). Alguns espaços ficam vazios na prévia. Ao abrir a janela, o Aula encaixa a árvore de arquivos, os editores, o console, o REPL, os gráficos, a busca no projeto, a ajuda e o depurador.
 
@@ -159,7 +159,9 @@ Leituras de texto aceitam até 8 MiB em projetos locais; o servidor aceita até 
 
 ## Aviso de atualização
 
-A Aula verifica em segundo plano se há uma versão estável mais recente após abrir a janela. Quando encontra uma atualização, aparece um aviso acima da barra inferior com um link para a página de download. O aviso pode ser dispensado, e a edição continua disponível enquanto a consulta está em andamento. Falhas de conexão passam em silêncio.
+A Aula verifica em segundo plano se há uma versão estável mais recente após abrir a janela. Quando encontra uma atualização, aparece um aviso acima da barra inferior com um link para a página de download. Se a consulta automática falhar, a Aula não interrompe a edição.
+
+Use **Ajuda → Verificar atualizações** para repetir a consulta, inclusive após dispensar o aviso. A Aula mostra o link para baixar uma versão mais recente, confirma que a versão instalada está em dia ou informa que não conseguiu verificar.
 
 Para testar com o endpoint local no Linux, execute:
 
@@ -194,11 +196,11 @@ Se os exemplos pessoais não forem encontrados, a Aula oferece instalá-los uma 
 
 **Ajuda → Tutoriais** abre o binário `expressa-tutorial`. A Aula reabre a última pasta e o último arquivo. A barra de baixo mostra `linha:coluna`. **Navegar → Ir para linha** (Ctrl+G) salta para um número.
 
-Os comandos ficam no menu do topo (**Arquivo**, **Navegar**, **Executar**, **Depurar**, **Ver**, **Ajuda**), cada um com o atalho à direita. **Arquivo → Sair** (Ctrl+Q) fecha o editor (com pergunta se houver alterações). F5 executa a aba atual ou **continua uma depuração pausada**, **F6 inicia a depuração**, F7 mostra/oculta arquivos, F8 o **Painel depurar**, **Ctrl+J** o painel inferior (Saída, Busca, REPL e gráficos acoplados) e **Shift+F8** (ou **Ver → Argumentos**) a linha de argumentos. A visibilidade de Argumentos, Painel depurar e Painel inferior fica salva em `~/.config/expressa-aula/prefs` e é restaurada ao reabrir a IDE. **Ver → Esconder/restaurar painéis** (Ctrl+Shift+F12) esconde esses painéis para dar espaço ao código; repetir restaura a disposição anterior. Se todos já estiverem escondidos, o comando revela todos. Abrir a Busca, o REPL ou executar um programa revela o painel inferior. F9 (ou clique no número da linha) ponto de parada, F10 próximo, F11 entrar, Shift+F11 sair da função, Ctrl+S salva. Enquanto o programa roda, a IDE mostra **Continuar**, **Próximo**, **Entrar**, **Sair da função** e **Parar** (úteis quando a tela gráfica está na frente). O caminho do projeto aparece à direita da barra de baixo. `mostre()` do módulo `cartesiano` abre o painel **Gráficos** (Destacar vira janela irmã e fica assim até Acoplar ou fechar). `mostre()` de `tela_grafica` abre uma janela irmã por `nova()`. Clique e tecla nessa janela voltam em `evento()`. O desenho ocupa o retângulo que o painel ou a janela lhe dão, como o `expressa-grafico`.
+Os comandos ficam no menu do topo (**Arquivo**, **Navegar**, **Executar**, **Depurar**, **Ver**, **Ajuda**), cada um com o atalho à direita. **Arquivo → Sair** (Ctrl+Q) fecha o editor (com pergunta se houver alterações). F5 executa a aba atual ou **continua uma depuração pausada**, **F6 inicia a depuração**, F7 mostra/oculta arquivos, F8 o **Painel depurar**, **Ctrl+J** o painel inferior (Saída, Busca, REPL e gráficos acoplados) e **Shift+F8** (ou **Executar → Argumentos**) a linha de argumentos. A visibilidade de Argumentos, Painel depurar e Painel inferior fica salva em `~/.config/expressa-aula/prefs` e é restaurada ao reabrir a IDE. **Ver → Esconder/restaurar painéis** (Ctrl+Shift+F12) esconde esses painéis para dar espaço ao código; repetir restaura a disposição anterior. Se todos já estiverem escondidos, o comando revela todos. Abrir a Busca, o REPL ou executar um programa revela o painel inferior. F9 (ou clique no número da linha) ponto de parada, F10 próximo, F11 entrar, Shift+F11 sair da função, Ctrl+S salva. Durante uma execução comum, **Parar** aparece no cabeçalho. Durante a depuração, a barra mostra **Continuar**, **Próximo**, **Entrar**, **Sair da função** e **Parar**. O caminho do projeto aparece à direita da barra de baixo. `mostre()` do módulo `cartesiano` abre o painel **Gráficos** (Destacar vira janela irmã e fica assim até Acoplar ou fechar). `mostre()` de `tela_grafica` abre uma janela irmã por `nova()`. Clique e tecla nessa janela voltam em `evento()`. O desenho ocupa o retângulo que o painel ou a janela lhe dão, como o `expressa-grafico`.
 
 No macOS, os comandos principais usam Command (⌘), como ⌘S para salvar e ⌘F para buscar. Use Control+Tab ou ⌘⌥→ para avançar uma aba, Control+Shift+Tab ou ⌘⌥← para voltar e ⌘1 a ⌘9 para selecionar uma aba. ⌘⇧H abre a busca e troca, e Control+Shift+Espaço mostra sugestões de código. **Ajuda → Atalhos do teclado** mostra as combinações da plataforma. Se a fileira superior controla brilho ou volume, use Fn com a tecla de função.
 
-A linha **argumentos** vai para `argumentos[1]…` no programa. **Ver → Argumentos** (Shift+F8) mostra ou oculta essa linha (A− e A+ vão junto; Ctrl+=, Ctrl+- e **Ver → Letra maior/menor** continuam). `escreva_erro` aparece em vermelho. **Parar** encerra Executar e Depurar. Clique na linha `erro: … em arquivo:linha` abre o arquivo na linha. Executar usa o texto de todas as abas abertas, salvas ou não.
+Em perfis novos, abra **Executar → Argumentos** (Shift+F8) para preencher o campo. O primeiro valor fica em `argumentos[0]`. Ocultar o campo mantém os valores nas próximas execuções. Clique em **Argumentos ativos** no cabeçalho para editar ou apagar os valores. `escreva_erro` aparece em vermelho. **Parar** encerra Executar e Depurar. Clique na linha `erro: … em arquivo:linha` abre o arquivo na linha. Executar usa o texto de todas as abas abertas, salvas ou não.
 
 **Abas**: cada arquivo abre na sua aba, com desfazer (Ctrl+Z / Ctrl+Shift+Z) e pontos de parada próprios; `●` marca alterações não salvas. Ctrl+N abre uma aba nova, Ctrl+W fecha. Fechar uma aba, trocar de projeto ou fechar a janela com alterações pergunta se quer salvar.
 
@@ -235,7 +237,7 @@ primeiro projeto, as abas que já estavam abertas continuam abertas para serem s
 
 **Arquivo → Preferências…** (⌘, no macOS ou Ctrl+, nos demais sistemas) permite escolher uma fonte monoespaçada instalada, ajustar o tamanho e alternar o tema escuro. A prévia, o editor e o console mudam na hora. A Aula salva as alterações automaticamente. **Restaurar fonte e tamanho** volta à fonte padrão do sistema em 11 pt e mantém o tema escolhido.
 
-**Sala de aula**: Ctrl+= / Ctrl+- (ou A+ / A−) aumentam e diminuem a letra, Ctrl+0 volta. Em **Arquivo → Preferências…**, a opção **Tema escuro** altera a aparência de menus, painéis, editor e saída. A escolha fica em `~/.config/expressa-aula/prefs`.
+**Sala de aula**: Ctrl+= / Ctrl+- (ou **Ver → Letra maior** e **Ver → Letra menor**) aumentam e diminuem a letra, Ctrl+0 volta. Em **Arquivo → Preferências…**, a opção **Tema escuro** altera a aparência de menus, painéis, editor e saída. A escolha fica em `~/.config/expressa-aula/prefs`.
 
 Fechar o editor fecha as janelas irmãs (gráficos destacados e Ajuda). O servidor, se estiver no ar, continua. A janela abre maximizada; o código ocupa a maior parte da tela. Em janela estreita os painéis encolhem.
 

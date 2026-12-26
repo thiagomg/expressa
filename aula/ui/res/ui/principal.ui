@@ -14,6 +14,22 @@
             <property name="title-widget">
               <object class="AdwWindowTitle" id="titulo_janela"/>
             </property>
+            <child type="end">
+              <object class="GtkButton" id="parar_execucao">
+                <property name="action-name">win.parar</property>
+                <property name="label">Parar</property>
+                <property name="tooltip-text">Parar o programa</property>
+                <property name="visible">false</property>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkButton" id="argumentos_ativos">
+                <property name="action-name">win.mostrar-argumentos</property>
+                <property name="label">Argumentos ativos</property>
+                <property name="tooltip-text">Mostrar argumentos (Shift+F8)</property>
+                <property name="visible">false</property>
+              </object>
+            </child>
             <child type="start">
               <object class="GtkPopoverMenuBar" id="barra_menu"/>
             </child>
@@ -25,28 +41,30 @@
             <property name="spacing">6</property>
             <child>
               <object class="GtkBox" id="barra_argumentos">
+                <property name="visible">false</property>
                 <property name="margin-end">8</property>
                 <property name="margin-start">8</property>
                 <property name="spacing">8</property>
                 <child>
                   <object class="GtkLabel">
-                    <property name="label">argumentos:</property>
+                    <property name="label">Argumentos</property>
+                    <property name="mnemonic-widget">argumentos</property>
                   </object>
                 </child>
                 <child>
                   <object class="GtkEntry" id="argumentos">
                     <property name="hexpand">true</property>
-                    <property name="placeholder-text">argumentos (ex.: Thiago --ajuda)</property>
+                    <property name="placeholder-text">Ex.: Thiago --ajuda</property>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkButton" id="letra_menor">
-                    <property name="label">A−</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkButton" id="letra_maior">
-                    <property name="label">A+</property>
+                  <object class="GtkButton" id="fechar_argumentos">
+                    <property name="action-name">win.mostrar-argumentos</property>
+                    <property name="icon-name">window-close-symbolic</property>
+                    <property name="tooltip-text">Ocultar argumentos (Shift+F8)</property>
+                    <style>
+                      <class name="flat"/>
+                    </style>
                   </object>
                 </child>
               </object>
@@ -246,10 +264,30 @@
                     </style>
                   </object>
                 </property>
-                <property name="position">240</property>
+                <property name="position">208</property>
                 <property name="resize-start-child">false</property>
                 <property name="start-child">
-                  <object class="GtkScrolledWindow" id="arquivos"/>
+                  <object class="GtkBox" id="painel_arquivos">
+                    <property name="orientation">vertical</property>
+                    <child>
+                      <object class="GtkLabel" id="titulo_arquivos">
+                        <property name="label">ARQUIVOS</property>
+                        <property name="xalign">0</property>
+                        <property name="margin-start">10</property>
+                        <property name="margin-top">6</property>
+                        <property name="margin-bottom">6</property>
+                        <style>
+                          <class name="caption-heading"/>
+                          <class name="dim-label"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkScrolledWindow" id="arquivos">
+                        <property name="vexpand">true</property>
+                      </object>
+                    </child>
+                  </object>
                 </property>
                 <property name="vexpand">true</property>
                 <style>
@@ -264,7 +302,13 @@
                 <property name="spacing">4</property>
                 <property name="visible">false</property>
                 <child>
+                  <object class="GtkLabel" id="mensagem_atualizacao">
+                    <property name="visible">false</property>
+                  </object>
+                </child>
+                <child>
                   <object class="GtkLinkButton" id="link_atualizacao">
+                    <property name="visible">false</property>
                     <property name="uri">https://expressa.blogaro.com.br/page/downloads/</property>
                   </object>
                 </child>

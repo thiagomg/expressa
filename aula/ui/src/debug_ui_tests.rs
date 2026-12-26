@@ -28,6 +28,7 @@ impl DebugFixture {
         doc.set_running_source(Some(source));
         let (tx, commands) = std::sync::mpsc::channel();
         ui.borrow_mut().execucao.run = Some(Run {
+            debug: true,
             stopping: false,
             debug_cmd: tx,
             paused: None,
@@ -382,6 +383,7 @@ fn snapshot_navigation_keeps_editor_identity_and_frozen_breakpoints() {
             .push((source.path.clone(), 1));
         let (sender, receiver) = std::sync::mpsc::channel();
         ui.borrow_mut().execucao.run = Some(Run {
+            debug: true,
             stopping: false,
             debug_cmd: sender,
             paused: Some((source.path.clone(), 1, false)),

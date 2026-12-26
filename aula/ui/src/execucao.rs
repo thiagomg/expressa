@@ -244,6 +244,7 @@ pub(crate) fn iniciar_execucao(
             .transition(ExecutionEvent::Started)
             .expect("prepared before starting a run");
         u.execucao.run = Some(Run {
+            debug,
             stopping: false,
             debug_cmd: run.debug_cmd.clone(),
             paused: None,

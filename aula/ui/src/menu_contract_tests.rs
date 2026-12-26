@@ -96,6 +96,8 @@ _Executar
   _Executar win.executar F5
   _Depurar win.depurar F6
   _Parar win.parar
+  ---
+    Ar_gumentos win.mostrar-argumentos <Shift>F8
 _Depurar
   _Continuar win.continuar F5
   _Próximo win.proximo F10
@@ -109,7 +111,6 @@ _Ver
     _Arquivos win.mostrar-arquivos F7
     Painel _depurar win.mostrar-painel F8
     Painel _inferior win.mostrar-inferior <Primary>j
-    Ar_gumentos win.mostrar-argumentos <Shift>F8
     Esconder/restaurar painéis win.alternar-paineis <Primary><Shift>F12
     _REPL win.repl
   Fonte---
@@ -120,6 +121,7 @@ A_juda
   _Tutoriais win.tutoriais
   _Funções nativas win.ajuda F1
   _Atalhos do teclado win.atalhos <Primary>question
+  _Verificar atualizações win.verificar-atualizacoes
 ";
 
 #[test]
@@ -171,9 +173,10 @@ fn installed_actions_follow_panels_and_debugger() {
         };
         for (name, widget) in panels {
             let action = win.lookup_action(name).unwrap();
-            assert_eq!(action.state(), Some(true.to_variant()), "{name}");
-            assert!(widget.is_visible(), "{name}");
-            for visible in [false, true] {
+            let initial = name != "mostrar-argumentos";
+            assert_eq!(action.state(), Some(initial.to_variant()), "{name}");
+            assert_eq!(widget.is_visible(), initial, "{name}");
+            for visible in [!initial, initial] {
                 action.activate(None);
                 assert_eq!(action.state(), Some(visible.to_variant()), "{name}");
                 assert_eq!(widget.is_visible(), visible, "{name}");

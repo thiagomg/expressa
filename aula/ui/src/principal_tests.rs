@@ -61,10 +61,15 @@ fn resizing_gives_extra_width_to_the_editor() {
         open_doc(&ui, None, "1");
         spin_until(|| editor.width() > 200);
         let width = editor.width();
-        assert_eq!(files.position(), 240);
+        assert_eq!(files.position(), 208);
+        let panel = control::<GtkBox>(win.upcast_ref(), "painel_arquivos");
+        trigger_win_action(&win, "mostrar-arquivos");
+        assert!(!panel.get_visible());
+        trigger_win_action(&win, "mostrar-arquivos");
+        assert!(panel.is_visible());
         win.set_default_size(1350, 800);
         spin_until(|| editor.width() > width + 200);
-        assert_eq!(files.position(), 240);
+        assert_eq!(files.position(), 208);
         dispose(&ui);
     });
 }
@@ -131,12 +136,20 @@ fn argument_and_status_bars_use_the_live_controls() {
         let (ui, dir, _app) = ui();
         let win = ui.borrow().window.clone();
         let window = win.upcast_ref();
-        control::<Entry>(window, "argumentos").set_text("um dois");
+        let args = control::<Entry>(window, "argumentos");
+        let active = control::<Button>(window, "argumentos_ativos");
+        assert!(!args.parent().unwrap().get_visible());
+        assert!(!active.get_visible());
+        args.set_text("um dois");
+        assert!(active.get_visible());
+        active.emit_clicked();
+        assert!(args.parent().unwrap().get_visible());
+        assert!(!active.get_visible());
         assert_eq!(ui.borrow().execucao.args_entry.text(), "um dois");
         let size = ui.borrow().prefs.font_size;
-        control::<Button>(window, "letra_maior").emit_clicked();
+        trigger_win_action(&win, "letra-maior");
         assert_eq!(ui.borrow().prefs.font_size, size + 1);
-        control::<Button>(window, "letra_menor").emit_clicked();
+        trigger_win_action(&win, "letra-menor");
         assert_eq!(ui.borrow().prefs.font_size, size);
 
         set_local_project_path(&ui, dir.path());
@@ -210,6 +223,51 @@ fn header_tracks_the_active_document_and_project() {
         assert_eq!(header.title(), "Expressa Aula");
         assert_eq!(header.subtitle(), "Meu Projeto");
         assert_eq!(win.title().unwrap(), format!("Meu Projeto — {APP_TITLE}"));
+        dispose(&ui);
+    });
+}
+
+#[test]
+fn hidden_arguments_are_used_during_interactive_runs() {
+    gtk_test::run_isolated(|| {
+        let (ui, _dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.present();
+        let doc = open_doc(
+            &ui,
+            None,
+            "escreva(argumentos[0])\nescreva(\"recebi \" + leia())\n",
+        );
+        let args = ui.borrow().execucao.args_entry.clone();
+        let indicator = control::<Button>(win.upcast_ref(), "argumentos_ativos");
+        let stop = control::<Button>(win.upcast_ref(), "parar_execucao");
+        let debug = control::<gtk::FlowBox>(win.upcast_ref(), "barra_execucao");
+        activate_shortcut(&win, "<Shift>F8", gtk::PropagationPhase::Capture);
+        assert!(GtkWindowExt::focus(&win).unwrap().is_ancestor(&args));
+        args.set_text("\"um dois\"");
+        control::<Button>(win.upcast_ref(), "fechar_argumentos").emit_clicked();
+        assert!(indicator.is_visible());
+        assert_eq!(
+            GtkWindowExt::focus(&win).as_ref(),
+            Some(doc.view.upcast_ref())
+        );
+        let console = ui.borrow().execucao.console.clone();
+        activate_shortcut(&win, "F5", gtk::PropagationPhase::Capture);
+        spin_until(|| console.is_reading());
+        assert!(stop.is_visible());
+        assert!(!debug.get_visible());
+        console.replace_input("resposta");
+        assert!(console.commit_input());
+        spin_until(|| ui.borrow().execucao.execution.availability().is_ok());
+        assert!(!stop.is_visible());
+        let buffer = console.view.buffer();
+        let output = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+        assert!(
+            output.contains("um dois") && output.contains("recebi resposta"),
+            "{output}"
+        );
+        args.set_text("   ");
+        assert!(!indicator.get_visible());
         dispose(&ui);
     });
 }

@@ -7,7 +7,7 @@ use std::rc::Rc;
 use gtk::gio::{self, prelude::*};
 use gtk::glib;
 use gtk::prelude::*;
-use gtk::{ApplicationWindow, Box as GtkBox, Button, Entry, Label, ScrolledWindow};
+use gtk::{ApplicationWindow, Box as GtkBox, Button, Entry, Label};
 #[cfg(test)]
 use gtk::{Orientation, Paned};
 use sourceview5::LanguageManager;
@@ -249,7 +249,7 @@ fn localize_menu_accels(menu: &gio::Menu) {
 pub(crate) fn install_menubar(
     win: &ApplicationWindow,
     ui: &UiRc,
-    file_scroll: &ScrolledWindow,
+    file_panel: &GtkBox,
     debug_panel: &GtkBox,
     args_row: &GtkBox,
     bottom: &GtkBox,
@@ -314,7 +314,7 @@ pub(crate) fn install_menubar(
     install_panel_actions(
         win,
         &[
-            ("mostrar-arquivos", file_scroll.clone().upcast()),
+            ("mostrar-arquivos", file_panel.clone().upcast()),
             ("mostrar-painel", debug_panel.clone().upcast()),
             ("mostrar-argumentos", args_row.clone().upcast()),
             ("mostrar-inferior", bottom.clone().upcast()),
@@ -937,6 +937,7 @@ mod tests {
                 false,
                 Prefs {
                     config_path: Some(path.clone()),
+                    mostrar_argumentos: true,
                     ..Prefs::default()
                 },
             );

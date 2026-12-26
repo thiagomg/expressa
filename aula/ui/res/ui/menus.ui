@@ -118,6 +118,13 @@
         <attribute name="action">win.parar</attribute>
         <attribute name="label">_Parar</attribute>
       </item>
+      <section>
+        <item>
+          <attribute name="action">win.mostrar-argumentos</attribute>
+          <attribute name="label">Ar_gumentos</attribute>
+          <attribute name="accel">&lt;Shift&gt;F8</attribute>
+        </item>
+      </section>
     </submenu>
     <submenu>
       <attribute name="label">_Depurar</attribute>
@@ -173,11 +180,6 @@
           <attribute name="accel">&lt;Primary&gt;j</attribute>
         </item>
         <item>
-          <attribute name="action">win.mostrar-argumentos</attribute>
-          <attribute name="label">Ar_gumentos</attribute>
-          <attribute name="accel">&lt;Shift&gt;F8</attribute>
-        </item>
-        <item>
           <attribute name="action">win.alternar-paineis</attribute>
           <attribute name="label">Esconder/restaurar painéis</attribute>
           <attribute name="accel">&lt;Primary&gt;&lt;Shift&gt;F12</attribute>
@@ -221,6 +223,10 @@
         <attribute name="action">win.atalhos</attribute>
         <attribute name="label">_Atalhos do teclado</attribute>
         <attribute name="accel">&lt;Primary&gt;question</attribute>
+      </item>
+      <item>
+        <attribute name="action">win.verificar-atualizacoes</attribute>
+        <attribute name="label">_Verificar atualizações</attribute>
       </item>
     </submenu>
   </menu>

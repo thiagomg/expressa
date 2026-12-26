@@ -29,12 +29,13 @@ pub(crate) const DEFAULT_URL: &str = "http://127.0.0.1:50051";
 
 /// A program running or being debugged.
 pub(crate) struct Run {
+    pub(crate) debug: bool,
     pub(crate) stopping: bool,
     pub(crate) debug_cmd: std::sync::mpsc::Sender<String>,
     pub(crate) paused: Option<(String, u32, bool)>,
 }
 
-/// IDE bar shown while a program is running (Rodar or Depurar).
+/// Debug toolbar and the compact stop control used by regular runs.
 pub(crate) struct BarraExec {
     pub(crate) caixa: FlowBox,
     pub(crate) estado: Label,
@@ -43,6 +44,7 @@ pub(crate) struct BarraExec {
     pub(crate) entrar: Button,
     pub(crate) sair: Button,
     pub(crate) parar: Button,
+    pub(crate) parar_execucao: Button,
 }
 
 /// Only needed while wiring the window. Ui retains the live widgets.
@@ -68,6 +70,7 @@ impl Principal {
             entrar: self.get("entrar"),
             sair: self.get("sair"),
             parar: self.get("parar"),
+            parar_execucao: self.get("parar_execucao"),
         }
     }
 }

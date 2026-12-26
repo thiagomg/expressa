@@ -25,7 +25,7 @@ expressa prog.lep Ana    argumentos[0] é "Ana"
 expressa debug prog.lep  depurador
 ```
 
-No expressa-aula, clique em **Executar** ou pressione F5. Quando `leia` pedir uma resposta, digite no painel de saída e pressione Enter. Os valores do campo **Argumentos** ficam disponíveis na lista `argumentos`, a partir de `argumentos[0]`.
+No expressa-aula, clique em **Executar** ou pressione F5. Quando `leia` pedir uma resposta, digite no painel de saída e pressione Enter. Abra **Executar → Argumentos** (Shift+F8) para passar valores ao programa. Os valores ficam disponíveis na lista `argumentos`, a partir de `argumentos[0]`.
 
 Em sistemas Unix, você pode colocar `#!/usr/bin/env expressa` na primeira linha do arquivo e executar `chmod +x prog.lep` no terminal. Depois, use `./prog.lep` para executar o programa.
 

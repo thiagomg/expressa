@@ -323,10 +323,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     let busca = busca_projeto::PainelBusca::new(&ui);
     ui.borrow_mut().busca = Some(busca);
 
-    let btn_smaller: Button = layout.get("letra_menor");
-    btn_smaller.set_tooltip_text(Some(&atalhos::rotulo("Letra menor (Ctrl+-)")));
-    let btn_bigger: Button = layout.get("letra_maior");
-    btn_bigger.set_tooltip_text(Some(&atalhos::rotulo("Letra maior (Ctrl+=)")));
     let args_row: GtkBox = layout.get("barra_argumentos");
 
     let file_scroll: ScrolledWindow = layout.get("arquivos");
@@ -376,14 +372,39 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     install_menubar(
         &win,
         &ui,
-        &file_scroll,
+        &layout.get("painel_arquivos"),
         debug_panel.upcast_ref(),
         &args_row,
         &bottom,
     );
 
-    connect(&btn_smaller, &ui, |ui| zoom(ui, -1));
-    connect(&btn_bigger, &ui, |ui| zoom(ui, 1));
+    atualizacoes::instalar(&layout, startup);
+    let args = ui.borrow().execucao.args_entry.clone();
+    let indicator: Button = layout.get("argumentos_ativos");
+    args.connect_changed(glib::clone!(
+        #[weak]
+        args_row,
+        #[weak]
+        indicator,
+        move |args| {
+            indicator.set_visible(!args_row.get_visible() && !parse_run_args(&args.text()).is_empty());
+        }
+    ));
+    args_row.connect_visible_notify(glib::clone!(
+        #[weak]
+        ui,
+        move |row| {
+            if row.get_visible() {
+                indicator.set_visible(false);
+                args.grab_focus();
+            } else {
+                indicator.set_visible(!parse_run_args(&args.text()).is_empty());
+                if let Some(doc) = current_doc(&ui) {
+                    doc.view.grab_focus();
+                }
+            }
+        }
+    ));
     {
         let ui_o = Rc::clone(&ui);
         ui.borrow()
@@ -668,7 +689,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     sessao::iniciar_copias(&ui);
     win.maximize();
     win.present();
-    atualizacoes::verificar(&layout);
     schedule_raise();
     {
         let ui_p = Rc::clone(&ui);
