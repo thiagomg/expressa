@@ -14,7 +14,7 @@ IDE integrada para ser usada por alunos
 
 A compilação requer `glib-compile-resources` no PATH. No Ubuntu, a ferramenta vem em `libglib2.0-dev-bin`. O [build.rs](ui/build.rs) compila o [manifesto](ui/res/aula.gresource.xml) em um único GResource e o Aula o registra uma vez por processo. Ao criar uma interface, folha de estilos ou outro recurso, inclua seu caminho relativo a `aula/ui/res/` no manifesto. O projeto `aula.cmb` serve apenas para edição.
 
-O GtkBuilder carrega as interfaces de `/dev/expressa/aula/ui/`. Cada paleta CSS importa as regras compartilhadas do mesmo diretório. O GtkSourceView lê a gramática incorporada e, a partir da versão 5.16, também os esquemas do editor. Para versões anteriores, incluindo o Ubuntu 24.04, os pacotes mantêm uma cópia de `styles/` em disco.
+O GtkBuilder carrega as interfaces de `/dev/expressa/aula/ui/`. O GtkSourceView lê a gramática incorporada e, a partir da versão 5.16, também os esquemas do editor. Para versões anteriores, incluindo o Ubuntu 24.04, os pacotes mantêm uma cópia de `styles/` em disco.
 
 ## Editar a barra de menus
 
@@ -97,9 +97,11 @@ Abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [seletor.ui](ui/res/ui/seletor.u
 
 ## Editar os estilos
 
-As paletas [clara](ui/res/css/claro.css) e [escura](ui/res/css/escuro.css) definem as mesmas cores simbólicas. Para alterar uma cor, edite a paleta. Para mudar um seletor nos dois temas, edite [base.css](ui/res/css/base.css) ou [componentes.css](ui/res/css/componentes.css). As regras específicas dos componentes vêm por último.
+A libadwaita desenha a janela, os menus e os controles. A Aula aplica o tema claro ou escuro pelo `AdwStyleManager`. O alto contraste segue o ambiente. O arquivo [componentes.css](ui/res/css/componentes.css) contém apenas os estilos da ajuda e a largura mínima das sugestões de código.
 
-O Aula incorpora os arquivos ao compilar. Recompile para ver as mudanças. A família da fonte e o tamanho usado pelo zoom vêm das preferências e têm prioridade sobre essas regras. Para verificar os temas com uma tela virtual, execute `xvfb-run -a cargo test -p expressa-aula --locked app_theme_controls`.
+Para alterar a sintaxe e a seleção do editor, edite os esquemas [claro](ui/res/styles/expressa-aula.xml) e [escuro](ui/res/styles/expressa-aula-dark.xml) do GtkSourceView. A fonte e o tamanho do código vêm das preferências. Recompile para atualizar os recursos incorporados.
+
+Para testar a troca de tema e a restauração das preferências no Linux, execute `xvfb-run -a cargo test -p expressa-aula --locked preferencias_ -- --test-threads=1`. Para repetir com alto contraste, defina `ADW_DEBUG_HIGH_CONTRAST=1` antes do comando.
 
 ## Layout no disco
 
@@ -147,7 +149,7 @@ Nessas máquinas a Aula escolhe sozinha o desenho em software do GTK (`GSK_RENDE
 
 A análise do texto usa um worker só em dual-core, para o editor continuar desenhando enquanto o arquivo é verificado.
 
-O tema claro ou escuro escolhido na Aula usa uma base GTK completa na mesma variante, além das cores do editor. A aparência fica independente do modo claro ou escuro do desktop, inclusive no KDE e no GNOME. A seleção afeta somente a Aula; não altera o tema dos outros aplicativos.
+A escolha de tema claro ou escuro vale apenas para a Aula e independe do modo claro ou escuro do ambiente de trabalho.
 
 ## Operações e responsividade
 

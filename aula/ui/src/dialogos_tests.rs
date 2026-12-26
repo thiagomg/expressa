@@ -189,13 +189,10 @@ fn preferencias_open_without_writing_and_restore_saved_font_after_restart() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("prefs");
         let flush = || assert!(background::persistence().flush(std::time::Duration::from_secs(5)));
-        let initial = Prefs {
-            config_path: Some(path.clone()),
-            dark: true,
-            font_size: 17,
-            font_family: "Unavailable Aula Test Font".into(),
-            ..Prefs::default()
-        };
+        // A profile from before the panel preferences were introduced.
+        let mut initial =
+            Prefs::parse("tema=escuro\nfonte=17\nfamilia_fonte=Unavailable Aula Test Font\n");
+        initial.config_path = Some(path.clone());
         let ui = build_ui_with_prefs(&app, false, initial.clone());
         let win = ui.borrow().window.clone();
         win.present();
@@ -205,6 +202,7 @@ fn preferencias_open_without_writing_and_restore_saved_font_after_restart() {
         let size = control::<gtk::SpinButton>(&dialog, "tamanho");
         let dark = control::<gtk::Switch>(&dialog, "tema_escuro");
         assert!(dialog.is_modal() && dark.is_active());
+        assert!(adw::StyleManager::default().is_dark());
         assert_eq!(size.value_as_int(), 17);
         assert_eq!(selected_font(&family), "Fonte indisponível");
         assert_eq!(ui.borrow().prefs, initial);
@@ -240,6 +238,7 @@ fn preferencias_open_without_writing_and_restore_saved_font_after_restart() {
         assert_eq!(selected_font(&family), chosen);
         assert_eq!(size.value_as_int(), 22);
         assert!(!control::<gtk::Switch>(&dialog, "tema_escuro").is_active());
+        assert!(!adw::StyleManager::default().is_dark());
         control::<Button>(&dialog, "restaurar").emit_clicked();
         assert_eq!(family.selected(), 0);
         assert_eq!(size.value_as_int(), prefs::DEFAULT_FONT as i32);
@@ -266,14 +265,32 @@ fn preferencias_update_preview_editor_and_console() {
         let preview = scroll.child().and_downcast::<sourceview5::View>().unwrap();
         let buffer = preview.buffer().downcast::<sourceview5::Buffer>().unwrap();
         assert!(!preview.is_editable());
+        let manager = adw::StyleManager::default();
+        let contrast = manager.is_high_contrast();
+        let current = doc.buffer.tag_table().lookup("debug-current").unwrap();
+        let current_light = current.background_rgba().unwrap();
+        ui.borrow().execucao.console.stderr("Erro de exemplo");
         let light = stderr.foreground_rgba().unwrap();
         dark.set_active(true);
         assert!(dark.is_active() && ui.borrow().prefs.dark);
+        assert_eq!(manager.color_scheme(), adw::ColorScheme::ForceDark);
+        assert!(manager.is_dark());
+        assert_eq!(manager.is_high_contrast(), contrast);
+        assert_ne!(current.background_rgba().unwrap(), current_light);
         assert_eq!(buffer.style_scheme(), theme_scheme(&ui).1);
         assert_eq!(doc.buffer.style_scheme(), buffer.style_scheme());
         assert_ne!(stderr.foreground_rgba().unwrap(), light);
         dark.set_active(false);
         assert!(!ui.borrow().prefs.dark);
+        assert_eq!(manager.color_scheme(), adw::ColorScheme::ForceLight);
+        assert!(!manager.is_dark());
+        assert_eq!(manager.is_high_contrast(), contrast);
+        assert_eq!(current.background_rgba().unwrap(), current_light);
+        let output = console.buffer();
+        assert_eq!(
+            output.text(&output.start_iter(), &output.end_iter(), false),
+            "Erro de exemplo"
+        );
         assert_eq!(doc.buffer.style_scheme(), buffer.style_scheme());
         assert_eq!(buffer.style_scheme(), theme_scheme(&ui).1);
         assert_eq!(stderr.foreground_rgba().unwrap(), light);

@@ -1026,7 +1026,6 @@ pub(crate) fn mostrar_menu(
     let model = gio::Menu::new();
     let actions = gio::SimpleActionGroup::new();
     let pop = gtk::PopoverMenu::from_model(Some(&model));
-    pop.add_css_class("aula-context-menu");
     pop.insert_action_group("context", Some(&actions));
     pop.set_parent(&window);
     pop.set_has_arrow(false);

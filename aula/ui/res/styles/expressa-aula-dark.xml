@@ -4,7 +4,7 @@
   <_description>Cores escuras para o editor da aula (projetor, sala escura)</_description>
   <style name="text"                       background="#1e1e24" foreground="#e4e2ea"/>
   <style name="current-line"               background="#2a2a32"/>
-  <style name="line-numbers"               background="#1e1e24" foreground="#7d7a86"/>
+  <style name="line-numbers"               background="#1e1e24" foreground="#aba8b4"/>
   <style name="selection"                  background="#3d4f74" foreground="#ffffff"/>
   <style name="cursor"                     foreground="#f2f0f6"/>
   <style name="bracket-match"              foreground="#7ee08a" bold="true"/>

@@ -35,6 +35,9 @@ impl Default for Console {
     }
 }
 
+const ERROR_LIGHT: &str = "#b52025";
+const ERROR_DARK: &str = "#ff8585";
+
 impl Console {
     pub fn new() -> Self {
         let view = TextView::builder()
@@ -46,11 +49,11 @@ impl Console {
         view.add_css_class("aula-code");
         let table = view.buffer().tag_table();
         let err_tag = TextTag::new(Some("stderr"));
-        err_tag.set_foreground(Some("#e53935"));
+        err_tag.set_foreground(Some(ERROR_LIGHT));
         table.add(&err_tag);
         add_ansi_tags(table.clone());
         let error_link_tag = TextTag::new(Some("error-link"));
-        error_link_tag.set_foreground(Some("#e53935"));
+        error_link_tag.set_foreground(Some(ERROR_LIGHT));
         error_link_tag.set_underline(gtk::pango::Underline::Single);
         table.add(&error_link_tag);
         let readonly_tag = TextTag::new(Some("readonly"));
@@ -394,7 +397,7 @@ impl Console {
     }
 
     pub fn set_dark(&self, dark: bool) {
-        let red = if dark { "#ff6e6e" } else { "#e53935" };
+        let red = if dark { ERROR_DARK } else { ERROR_LIGHT };
         self.err_tag.set_foreground(Some(red));
         self.error_link_tag.set_foreground(Some(red));
     }

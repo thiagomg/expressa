@@ -4,7 +4,6 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use gtk::gio::prelude::*;
-use gtk::glib;
 use gtk::prelude::*;
 use sourceview5::prelude::*;
 
@@ -992,11 +991,8 @@ pub(crate) fn refresh_diag_label(ui: &UiRc) {
     let Ok(u) = ui.try_borrow() else { return };
     match doc.and_then(|d| d.diag.borrow().clone()) {
         Some(d) => {
-            u.diag_label.set_markup(&format!(
-                "<span foreground=\"#e53935\">⚠ linha {}: {}</span>",
-                d.line,
-                glib::markup_escape_text(&d.message)
-            ));
+            u.diag_label
+                .set_text(&format!("⚠ linha {}: {}", d.line, d.message));
         }
         None => u.diag_label.set_text(""),
     }
@@ -1060,14 +1056,20 @@ pub(crate) fn theme_scheme(ui: &UiRc) -> (bool, Option<sourceview5::StyleScheme>
 
 pub(crate) fn apply_theme(ui: &UiRc) {
     let (dark, scheme) = theme_scheme(ui);
-    ui.borrow().theme_css.apply(dark);
+    adw::StyleManager::default().set_color_scheme(if dark {
+        adw::ColorScheme::ForceDark
+    } else {
+        adw::ColorScheme::ForceLight
+    });
     for d in all_docs(ui) {
         d.set_theme(scheme.as_ref(), dark);
     }
     if let Some(viewer) = ui.borrow().execucao.source_viewer.as_ref() {
         viewer.doc.set_theme(scheme.as_ref(), dark);
     }
-    ui.borrow().execucao.console.set_dark(dark);
+    let u = ui.borrow();
+    u.execucao.console.set_dark(dark);
+    u.repl.set_dark(dark);
 }
 
 pub(crate) fn set_dark(ui: &UiRc, dark: bool) {

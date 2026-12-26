@@ -124,9 +124,6 @@
                     <property name="tooltip-text">Parar o programa</property>
                   </object>
                 </child>
-                <style>
-                  <class name="aula-run-bar"/>
-                </style>
               </object>
             </child>
             <child>
@@ -249,19 +246,10 @@
                                 <property name="vexpand">true</property>
                               </object>
                             </property>
-                            <style>
-                              <class name="aula-paned"/>
-                            </style>
                           </object>
                         </property>
-                        <style>
-                          <class name="aula-paned"/>
-                        </style>
                       </object>
                     </property>
-                    <style>
-                      <class name="aula-paned"/>
-                    </style>
                   </object>
                 </property>
                 <property name="position">208</property>
@@ -290,9 +278,6 @@
                   </object>
                 </property>
                 <property name="vexpand">true</property>
-                <style>
-                  <class name="aula-paned"/>
-                </style>
               </object>
             </child>
             <child>
@@ -360,6 +345,9 @@
                     <property name="ellipsize">end</property>
                     <property name="max-width-chars">80</property>
                     <property name="xalign">1</property>
+                    <style>
+                      <class name="error"/>
+                    </style>
                   </object>
                 </child>
                 <child>

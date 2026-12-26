@@ -205,7 +205,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     }
 
     let theme_css = ThemeCss::install();
-    theme_css.apply(prefs.dark);
     theme_css.apply_font(&prefs);
 
     let layout = Principal::load();
