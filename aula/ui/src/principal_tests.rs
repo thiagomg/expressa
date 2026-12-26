@@ -270,6 +270,12 @@ fn hidden_arguments_are_used_during_interactive_runs() {
             output.contains("um dois") && output.contains("recebi resposta"),
             "{output}"
         );
+        activate_shortcut(&win, "F5", gtk::PropagationPhase::Capture);
+        spin_until(|| console.is_reading());
+        stop.emit_clicked();
+        spin_until(|| ui.borrow().execucao.execution.availability().is_ok());
+        assert!(!console.is_reading());
+        assert!(!stop.is_visible());
         args.set_text("   ");
         assert!(!indicator.get_visible());
         dispose(&ui);

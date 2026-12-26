@@ -291,7 +291,13 @@ pub(crate) fn install_menubar(
     add_win_action(win, ui, "entrar", |ui| send_debug_cmd(ui, "entrar"));
     add_win_action(win, ui, "sair", |ui| send_debug_cmd(ui, "sair"));
     add_win_action(win, ui, "ponto", toggle_breakpoint_here);
-    add_win_action(win, ui, "preferencias", crate::preferencias::mostrar);
+    add_win_action(win, ui, "preferencias", |ui| {
+        // After Alt+A, P, GTK would otherwise restore focus to the menu.
+        if let Some(doc) = current_doc(ui) {
+            doc.view.grab_focus();
+        }
+        crate::preferencias::mostrar(ui);
+    });
     add_win_action(win, ui, "letra-maior", |ui| zoom(ui, 1));
     add_win_action(win, ui, "letra-menor", |ui| zoom(ui, -1));
     add_win_action(win, ui, "letra-normal", |ui| zoom(ui, 0));

@@ -250,6 +250,25 @@ fn preferencias_open_without_writing_and_restore_saved_font_after_restart() {
 }
 
 #[test]
+fn closing_preferences_from_the_menu_returns_focus_to_the_document() {
+    gtk_test::run(|| {
+        let (ui, _dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.present();
+        let doc = open_doc(&ui, None, "1");
+        // A keyboard menu activation leaves the editor without focus.
+        GtkWindowExt::set_focus(&win, None::<&gtk::Widget>);
+        trigger_win_action(&win, "preferencias");
+        dialog_for(&win).close();
+        assert_eq!(
+            GtkWindowExt::focus(&win).as_ref(),
+            Some(doc.view.upcast_ref())
+        );
+        dispose(&ui);
+    });
+}
+
+#[test]
 fn preferencias_update_preview_editor_and_console() {
     gtk_test::run(|| {
         let (ui, _dir, _app) = ui();
@@ -547,6 +566,68 @@ fn server_menu_lists_current_projects_and_focuses_creation_separately() {
                 dialog.close();
             }
             dispose(&ui);
+        });
+    });
+}
+
+#[test]
+fn remote_conflict_preserves_edits_until_explicit_overwrite() {
+    gtk_test::run_isolated(|| {
+        let (ui, dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.present();
+        with_server(dir.path(), |rpc| {
+            rpc.create_project("ana", "aula").unwrap();
+            let files = Files::Remote {
+                rpc,
+                projeto: "aula".into(),
+            };
+            let path = "teste.lep";
+            files.create_file("ana", path, "original").unwrap();
+            {
+                let mut u = ui.borrow_mut();
+                u.files = files.clone();
+                u.project = "ana".into();
+            }
+            open_path(&ui, path);
+            spin_until(|| current_doc(&ui).is_some());
+            let doc = current_doc(&ui).unwrap();
+            assert_eq!(doc.text(), "original");
+            doc.buffer.insert_at_cursor("!");
+            let edited = doc.text();
+            let revision = doc.revision.borrow().clone().unwrap();
+            files
+                .write_file(
+                    "ana",
+                    path,
+                    "outra edição",
+                    &store::Expected::Revision(revision),
+                )
+                .unwrap();
+
+            save_doc(&ui, &doc);
+            spin_until(|| {
+                gtk::Window::list_toplevels().iter().any(|w| {
+                    w.downcast_ref::<gtk::Dialog>().is_some_and(|d| {
+                        d.is_visible() && d.transient_for().as_ref() == Some(win.upcast_ref())
+                    })
+                })
+            });
+            assert!(doc.is_dirty());
+            assert_eq!(doc.text(), edited);
+            assert_eq!(files.read_file("ana", path).unwrap(), "outra edição");
+            let alert = dialog_for(&win).downcast::<gtk::Dialog>().unwrap();
+            let overwrite = alert
+                .widget_for_response(gtk::ResponseType::Other(4))
+                .unwrap();
+            let button = overwrite.downcast::<Button>().unwrap();
+            assert_eq!(button.label().as_deref(), Some("Substituir"));
+            button.emit_clicked();
+            spin_until(|| !doc.is_dirty());
+            assert_eq!(files.read_file("ana", path).unwrap(), edited);
+            assert_eq!(doc.text(), edited);
+            dispose(&ui);
+            ui.borrow_mut().files = Files::None;
         });
     });
 }
