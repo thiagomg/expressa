@@ -125,6 +125,8 @@ pub(crate) struct Ui {
     pub(crate) replace_entry: Entry,
     pub(crate) search_revealer: Revealer,
     pub(crate) status: Label,
+    pub(crate) avisos_editor: adw::ToastOverlay,
+    pub(crate) aviso_editor: adw::Toast,
     pub(crate) cursor_pos: Label,
     pub(crate) diag_label: Label,
     pub(crate) window: ApplicationWindow,

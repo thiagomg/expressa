@@ -195,7 +195,7 @@ fn copiar_caminho(ui: &UiRc, doc: &Rc<Doc>) {
     };
     let window = ui.borrow().window.clone();
     window.clipboard().set_text(&caminho);
-    set_status(ui, &format!("copiado: {caminho}"));
+    crate::avisar_editor(ui, &format!("Caminho copiado: {caminho}"));
 }
 
 #[cfg(test)]

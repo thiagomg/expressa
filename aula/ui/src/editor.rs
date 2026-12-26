@@ -1037,9 +1037,9 @@ pub(crate) fn zoom(ui: &UiRc, step: i32) {
     u.prefs.save();
     let size = u.prefs.font_size;
     drop(u);
-    set_status(
+    avisar_editor(
         ui,
-        &crate::atalhos::rotulo(&format!("letra {size}pt (Ctrl+0 volta ao normal)")),
+        &crate::atalhos::rotulo(&format!("Letra de {size} pt (Ctrl+0 volta ao normal)")),
     );
 }
 
@@ -1208,7 +1208,7 @@ pub(crate) fn search_replace_all(ui: &UiRc) {
     let Some(d) = current_doc(ui) else { return };
     let repl = ui.borrow().replace_entry.text().to_string();
     match d.search.replace_all(&repl) {
-        Ok(()) => set_status(ui, "substituições feitas"),
+        Ok(()) => avisar_editor(ui, "Substituições feitas"),
         Err(e) => set_status(ui, &format!("substituir: {e}")),
     }
 }

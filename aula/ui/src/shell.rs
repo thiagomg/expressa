@@ -517,6 +517,13 @@ fn celula_do_status(ui: &UiRc) -> Option<Rc<Cell<u64>>> {
     })
 }
 
+/// Reusing the toast resets its timeout instead of queuing every zoom step.
+pub(crate) fn avisar_editor(ui: &UiRc, texto: &str) {
+    let u = ui.borrow();
+    u.aviso_editor.set_title(texto);
+    u.avisos_editor.add_toast(u.aviso_editor.clone());
+}
+
 pub(crate) fn set_status(ui: &UiRc, text: &str) {
     let Some(celula) = celula_do_status(ui) else {
         if let Ok(u) = ui.try_borrow() {

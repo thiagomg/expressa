@@ -51,6 +51,8 @@ Preserve os IDs `janela`, `tema_escuro`, `fonte`, `tamanho`, `previa`, `restaura
 
 Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache e selecione [principal.ui](ui/res/ui/principal.ui) → `janela`. As barras de argumentos, busca, execução e status ficam no mesmo arquivo que os divisores e as abas. A busca aparece ao pesquisar e a barra de depuração aparece ao depurar. Em perfis novos, a barra de argumentos começa oculta.
 
+O `AdwToastOverlay` chamado `avisos_editor` envolve apenas as abas de documentos. As confirmações de zoom, cópia do caminho e substituição em lote aparecem por dois segundos sobre o editor. Elas preservam o foco, o console e a mensagem da barra de estado. Mantenha avisos que exigem uma ação, como o link de atualização, fora dessa área temporária.
+
 O [carregador](ui/src/app.rs) encontra os controles pelo ID. Ao renomear um controle, atualize também as referências em [main.rs](ui/src/main.rs) e os [testes da janela](ui/src/principal_tests.rs). Alguns espaços ficam vazios na prévia. Ao abrir a janela, o Aula encaixa a árvore de arquivos, os editores, o console, o REPL, os gráficos, a busca no projeto, a ajuda e o depurador.
 
 Nos divisores `GtkPaned`, mantenha os filhos nas propriedades `start-child` e `end-child`. Com elementos `<child>`, o GTK pode redefinir as opções de redimensionamento durante a montagem e deixar o editor com apenas um pixel de largura.

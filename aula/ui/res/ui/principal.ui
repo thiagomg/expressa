@@ -240,10 +240,14 @@
                             <property name="resize-end-child">false</property>
                             <property name="shrink-end-child">false</property>
                             <property name="start-child">
-                              <object class="GtkNotebook" id="abas">
-                                <property name="hexpand">true</property>
-                                <property name="scrollable">true</property>
-                                <property name="vexpand">true</property>
+                              <object class="AdwToastOverlay" id="avisos_editor">
+                                <property name="child">
+                                  <object class="GtkNotebook" id="abas">
+                                    <property name="hexpand">true</property>
+                                    <property name="scrollable">true</property>
+                                    <property name="vexpand">true</property>
+                                  </object>
+                                </property>
                               </object>
                             </property>
                           </object>

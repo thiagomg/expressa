@@ -38,6 +38,10 @@ fn search_controls_navigate_replace_and_return_focus() {
         click("trocar");
         assert_eq!(doc.text(), "total SOMA somar soma");
         click("trocar_todas");
+        assert_eq!(
+            ui.borrow().aviso_editor.title().as_deref(),
+            Some("Substituições feitas")
+        );
         assert_eq!(doc.text(), "total SOMA somar total");
         click("fechar_busca");
         assert!(!ui.borrow().search_revealer.reveals_child());
@@ -268,6 +272,45 @@ fn hidden_arguments_are_used_during_interactive_runs() {
         );
         args.set_text("   ");
         assert!(!indicator.get_visible());
+        dispose(&ui);
+    });
+}
+
+#[test]
+fn editor_toast_preserves_focus_status_and_console_space() {
+    gtk_test::run(|| {
+        let (ui, _dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        let doc = open_doc(&ui, None, "escreva(1)");
+        win.present();
+        doc.view.grab_focus();
+        let overlay = control::<adw::ToastOverlay>(win.upcast_ref(), "avisos_editor");
+        let toast = ui.borrow().aviso_editor.clone();
+        let console = ui.borrow().execucao.console.view.clone();
+        assert!(doc.view.is_ancestor(&overlay));
+        assert!(!console.is_ancestor(&overlay));
+        spin_until(|| overlay.height() > 0);
+        let height = overlay.height();
+        set_status(&ui, "execução pausada");
+        let dismissed = Rc::new(std::cell::Cell::new(false));
+        let flag = Rc::clone(&dismissed);
+        toast.connect_dismissed(move |_| flag.set(true));
+        trigger_win_action(&win, "letra-maior");
+        trigger_win_action(&win, "letra-menor");
+        assert!(
+            toast
+                .title()
+                .unwrap()
+                .contains(&format!("{} pt", ui.borrow().prefs.font_size))
+        );
+        assert!(toast.timeout() > 0);
+        spin_until(|| dismissed.get());
+        assert_eq!(overlay.height(), height);
+        assert_eq!(ui.borrow().status.text(), "execução pausada");
+        assert_eq!(
+            GtkWindowExt::focus(&win).as_ref(),
+            Some(doc.view.upcast_ref())
+        );
         dispose(&ui);
     });
 }

@@ -291,6 +291,8 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         replace_entry: layout.get("substituir"),
         search_revealer: layout.get("busca"),
         status: layout.get("status"),
+        avisos_editor: layout.get("avisos_editor"),
+        aviso_editor: adw::Toast::builder().use_markup(false).timeout(2).build(),
         cursor_pos: layout.get("cursor"),
         diag_label: layout.get("diagnostico"),
         window: win.clone(),
