@@ -2,9 +2,9 @@
 use crate::{Application, Files, UiRc, build_ui_state, gio, sessao};
 use gtk::prelude::*;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::sync::OnceLock;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 type Job = (Box<dyn FnOnce() + Send>, Sender<std::thread::Result<()>>);
@@ -12,36 +12,67 @@ type Job = (Box<dyn FnOnce() + Send>, Sender<std::thread::Result<()>>);
 /// Runs `f` on the GTK thread. A display is required: never report an
 /// unexecuted GTK assertion as a passing test.
 pub fn run(f: impl FnOnce() + Send + 'static) {
-    static JOBS: OnceLock<Option<Mutex<Sender<Job>>>> = OnceLock::new();
+    // AppKit keeps the menu for the lifetime of the process. Replacing the
+    // GTK application in another test can leave dangling native menu items.
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("AULA_TEST_ISOLATED_DATA").is_none() {
+        return run_isolated(f);
+    }
+    static JOBS: OnceLock<Sender<Job>> = OnceLock::new();
     let jobs = JOBS.get_or_init(|| {
         let (tx, rx) = channel::<Job>();
-        let (ready_tx, ready_rx) = channel();
-        std::thread::spawn(move || {
-            let ok = adw::init().is_ok();
-            let _ = ready_tx.send(ok);
-            if ok {
-                for (job, done) in rx {
-                    let _ = done.send(catch_unwind(AssertUnwindSafe(job)));
-                }
+        let worker = move || {
+            let initialized = adw::init().is_ok();
+            if initialized {
+                eprintln!("GTK initialized: executing GUI test assertions");
             }
-        });
-        if ready_rx.recv().unwrap_or(false) {
-            eprintln!("GTK initialized: executing GUI test assertions");
-            Some(Mutex::new(tx))
-        } else {
-            None
-        }
+            for (job, done) in rx {
+                let _ = done.send(catch_unwind(AssertUnwindSafe(|| {
+                    assert!(initialized, "GTK tests require a working display");
+                    job();
+                })));
+            }
+        };
+        #[cfg(not(target_os = "macos"))]
+        std::thread::spawn(worker);
+        #[cfg(target_os = "macos")]
+        GTK_MAIN
+            .get()
+            .expect("run mise exec -- pixi run test-macos")
+            .send(Box::new(worker))
+            .unwrap();
+        tx
     });
-    // Cache initialization failure too: retrying GTK on different threads
-    // after a failure is unsafe and can crash the rest of the test process.
-    let jobs = jobs.as_ref().expect(
-        "GTK tests require a working display; run with a desktop display or a virtual display",
-    );
     let (done_tx, done_rx) = channel();
-    jobs.lock().unwrap().send((Box::new(f), done_tx)).unwrap();
+    jobs.send((Box::new(f), done_tx)).unwrap();
     if let Err(panic) = done_rx.recv().unwrap() {
         resume_unwind(panic);
     }
+}
+
+// AppKit requires the process main thread. The macOS test task uses this
+// entry point to run libtest on a worker and reserve the main thread for GTK.
+#[cfg(target_os = "macos")]
+static GTK_MAIN: OnceLock<Sender<Box<dyn FnOnce() + Send>>> = OnceLock::new();
+
+#[cfg(target_os = "macos")]
+#[unsafe(no_mangle)]
+pub extern "C" fn aula_test_main(argc: libc::c_int, argv: *mut *mut libc::c_char) -> libc::c_int {
+    unsafe extern "C" {
+        #[link_name = "main"]
+        fn libtest_main(argc: libc::c_int, argv: *mut *mut libc::c_char) -> libc::c_int;
+    }
+    let (tx, rx) = channel();
+    GTK_MAIN.set(tx).unwrap();
+    let args = argv as usize;
+    std::thread::spawn(move || {
+        // SAFETY: the original process arguments live until exit. Only this
+        // thread calls the compiler-generated test entry point.
+        let status = unsafe { libtest_main(argc, args as *mut _) };
+        std::process::exit(status);
+    });
+    rx.recv().unwrap()();
+    1
 }
 
 /// GTK caches the data directory, so isolate session files and execution journals
@@ -124,7 +155,8 @@ pub(crate) fn ui() -> (UiRc, tempfile::TempDir, Application) {
     app.register(None::<&gio::Cancellable>).unwrap();
     let ui = build_ui_state(&app, false);
     let dir = tempfile::tempdir().unwrap();
-    ui.borrow_mut().files = Files::Local(dir.path().to_path_buf());
+    // Match projeto::open_local_project even when TMPDIR goes through /var -> /private/var.
+    ui.borrow_mut().files = Files::Local(dir.path().canonicalize().unwrap());
     ui.borrow_mut().project = "local".into();
     (ui, dir, app)
 }

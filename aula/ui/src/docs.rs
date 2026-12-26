@@ -250,6 +250,7 @@ impl Doc {
         let view = glib::Object::builder::<crate::editing::EditorView>()
             .property("buffer", &buffer)
             .property("monospace", true)
+            .property("top-margin", 8i32)
             .property("show-line-numbers", true)
             .property("show-line-marks", true)
             .property("highlight-current-line", true)

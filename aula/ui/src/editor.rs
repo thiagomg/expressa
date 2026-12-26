@@ -1214,7 +1214,6 @@ pub(crate) fn search_replace_all(ui: &UiRc) {
 }
 
 #[test]
-#[cfg(not(target_os = "macos"))] // The GTK test runner uses a worker thread.
 fn option_arrows_navigate_and_select_without_moving_text() {
     crate::gtk_test::run(|| {
         let view = sourceview5::View::new();

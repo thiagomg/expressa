@@ -371,13 +371,15 @@ mod tests {
                     && view.line_yrange(&closing).1 > 0
                     && adjustment.upper() > adjustment.page_size()
             });
+            assert_eq!(view.top_margin(), 8);
             b.place_cursor(&closing);
             let (line_top, line_height) = view.line_yrange(&closing);
             let padding = view.bottom_margin();
             assert!((padding - 3 * line_height).abs() <= 3);
-            adjustment.set_value(f64::from(
-                line_top + line_height - view.visible_rect().height(),
-            ));
+            // The adjustment includes the top margin, unlike buffer coordinates.
+            adjustment.set_value(
+                adjustment.value() + f64::from(line_top + line_height - visible_bottom()),
+            );
             assert_eq!(visible_bottom(), line_top + line_height);
 
             view.emit_by_name::<()>("insert-at-cursor", &[&"\n"]);

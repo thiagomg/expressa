@@ -13,7 +13,9 @@ libadwaita = ">=1.4,<2"
 gtksourceview = ">=5.4,<6"
 adwaita-icon-theme = "*"
 gdk-pixbuf = "*"
-glib-tools = "*"
+glib = "*"
+# Avoid the legacy Python 2 build selected for GLib on Intel Macs.
+python = ">=3.11,<4"
 pkg-config = "*"
 libprotobuf = "*"
 # Native dependency metadata required by GIO, Fontconfig, and GtkSourceView.
@@ -24,3 +26,4 @@ libintl-devel = "*"
 
 [tasks]
 package-macos = "bash packaging/macos/build-aula.sh --pixi"
+test-macos = "bash packaging/macos/test-aula.sh"
