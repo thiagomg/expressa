@@ -129,6 +129,7 @@ pub(crate) struct Ui {
     pub(crate) cursor_pos: Label,
     pub(crate) diag_label: Label,
     pub(crate) window: ApplicationWindow,
+    pub(crate) window_title: adw::WindowTitle,
     /// Kept alive so GtkSourceView does not drop the Expressa language spec.
     pub(crate) languages: LanguageManager,
     pub(crate) schemes: StyleSchemeManager,

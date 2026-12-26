@@ -17,7 +17,7 @@ pub fn run(f: impl FnOnce() + Send + 'static) {
         let (tx, rx) = channel::<Job>();
         let (ready_tx, ready_rx) = channel();
         std::thread::spawn(move || {
-            let ok = gtk::init().is_ok();
+            let ok = adw::init().is_ok();
             let _ = ready_tx.send(ok);
             if ok {
                 for (job, done) in rx {

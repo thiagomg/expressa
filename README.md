@@ -72,7 +72,7 @@ execute:
 
 ```sh
 sudo /opt/local/bin/port install cairo +quartz -x11 pango +quartz -x11 \
-  gtk4 +quartz -x11 gtksourceview5 +quartz -x11 pkgconfig protobuf3-cpp dylibbundler
+  gtk4 +quartz -x11 libadwaita gtksourceview5 +quartz -x11 pkgconfig protobuf3-cpp dylibbundler
 ./build-macos.sh --aula
 ```
 

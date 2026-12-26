@@ -967,15 +967,20 @@ pub(crate) fn refresh_title(ui: &UiRc) {
     let doc = current_doc(ui);
     let Ok(u) = ui.try_borrow() else { return };
     let projeto = nome_do_projeto(&u);
-    let app_title = crate::APP_TITLE;
-    let title = match &doc {
-        Some(doc) => {
-            let star = if doc.is_dirty() { "● " } else { "" };
-            format!("{star}{} — {projeto} — {app_title}", doc.name())
-        }
-        None if projeto.is_empty() => app_title.to_string(),
-        None => format!("{projeto} — {app_title}"),
-    };
+    let document = doc.map(|doc| {
+        let star = if doc.is_dirty() { "● " } else { "" };
+        format!("{star}{}", doc.name())
+    });
+    u.window_title
+        .set_title(document.as_deref().unwrap_or("Expressa Aula"));
+    u.window_title.set_subtitle(&projeto);
+
+    // Keep the full title available to desktop window switchers.
+    let title = [document.as_deref().unwrap_or_default(), &projeto, APP_TITLE]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" — ");
     u.window.set_title(Some(&title));
     set_action_enabled(&u.window, "sincronizacao", u.files.is_remote());
 }

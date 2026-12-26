@@ -173,3 +173,43 @@ fn argument_and_status_bars_use_the_live_controls() {
         dispose(&ui);
     });
 }
+
+#[test]
+fn header_tracks_the_active_document_and_project() {
+    gtk_test::run_isolated(|| {
+        let (ui, dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        let header = ui.borrow().window_title.clone();
+        win.present();
+        assert_eq!(header.title(), "Expressa Aula");
+        assert!(header.subtitle().is_empty());
+        assert_eq!(win.title().as_deref(), Some(APP_TITLE));
+
+        let project = dir.path().join("Meu Projeto");
+        std::fs::create_dir(&project).unwrap();
+        open_local_project(&ui, project);
+        spin_until(|| header.subtitle() == "Meu Projeto");
+        assert_eq!(header.title(), "Expressa Aula");
+
+        let doc = open_doc(&ui, Some("exemplo.lep".into()), "1");
+        doc.buffer.set_text("2");
+        assert_eq!(header.title(), "● exemplo.lep");
+        assert_eq!(
+            win.title().unwrap(),
+            format!("● exemplo.lep — Meu Projeto — {APP_TITLE}")
+        );
+        let other = open_doc(&ui, Some("outro.lep".into()), "3");
+        assert_eq!(header.title(), "outro.lep");
+        ui.borrow().notebook.set_current_page(Some(0));
+        spin_until(|| header.title() == "● exemplo.lep");
+        doc.mark_saved();
+        assert_eq!(header.title(), "exemplo.lep");
+        close_doc(&ui, &doc);
+        assert_eq!(header.title(), "outro.lep");
+        close_doc(&ui, &other);
+        assert_eq!(header.title(), "Expressa Aula");
+        assert_eq!(header.subtitle(), "Meu Projeto");
+        assert_eq!(win.title().unwrap(), format!("Meu Projeto — {APP_TITLE}"));
+        dispose(&ui);
+    });
+}

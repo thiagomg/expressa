@@ -7,7 +7,7 @@ type BoundMenus = std::rc::Rc<std::cell::RefCell<Vec<gtk::glib::WeakRef<PopoverM
 pub fn install(root: &impl IsA<Widget>) {
     let bound = BoundMenus::default();
     bind_tree(root.as_ref(), &bound);
-    // GtkApplicationWindow creates its native menu bar when it is mapped.
+    // Bind any popovers created when the window is mapped.
     root.as_ref()
         .connect_map(move |root| bind_tree(root, &bound));
 }

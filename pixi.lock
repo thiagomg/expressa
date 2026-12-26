@@ -4,13 +4,13 @@ platforms:
   subdir: osx-64
   virtual-packages:
   - __osx=12.0
-  - __unix=0
+  - __unix=0=0
   - __archspec=0=x86_64
 - name: osx-arm64-macos-12-0
   subdir: osx-arm64
   virtual-packages:
   - __osx=12.0
-  - __unix=0
+  - __unix=0=0
   - __archspec=0=m1
 environments:
   default:
@@ -45,6 +45,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/krb5-1.22.3-h1bdbf1c_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/lerc-4.3.0-h64318d8_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/libabseil-20260817.0-cxx17_h76dead1_2.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-64/libadwaita-1.10.0-haa2e65d_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/libasprintf-1.0-h98e67c8_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/libcurl-8.24.0-h50092c1_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/libcxx-23.1.7-h88b51c2_0.conda
@@ -81,6 +82,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-64/libxml2-2.15.4-h10ed765_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/libxml2-devel-2.15.4-h10ed765_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/libzlib-1.3.2-ha1762fc_4.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-64/ministream-0.99.1-hbece430_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/ncurses-6.6-hcc0dc9a_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/openssl-4.1.1-hcf23c39_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-64/pango-1.58.3-h213e311_0.conda
@@ -118,6 +120,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/krb5-1.22.3-h323d0d9_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/lerc-4.3.0-h0699d0c_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libabseil-20260817.0-cxx17_h08226d7_2.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libadwaita-1.10.0-he5dd22e_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libasprintf-1.0-hae62183_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libcurl-8.24.0-h287a035_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libcxx-23.1.7-hc645fd0_0.conda
@@ -154,6 +157,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libxml2-2.15.4-h70d4af1_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libxml2-devel-2.15.4-h70d4af1_2.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libzlib-1.3.2-hd9a3630_4.conda
+      - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ministream-0.99.1-hab76ae8_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ncurses-6.6-he64c551_1.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/openssl-4.1.1-hbc83236_0.conda
       - conda: https://conda.anaconda.org/conda-forge/osx-arm64/pango-1.58.3-h6ae2233_0.conda
@@ -541,6 +545,26 @@ packages:
     - libabseil =*=cxx17*
   size: 1292573
   timestamp: 1791374508040
+- conda: https://conda.anaconda.org/conda-forge/osx-64/libadwaita-1.10.0-haa2e65d_1.conda
+  sha256: 7377d11a7762ef831c53133b97b86735a1725adc4d2134ac8ca58789ba59534c
+  md5: 8fa463b77253f573e018611d8c0bc467
+  depends:
+  - __osx >=11.0
+  - libfreetype >=2.15.0
+  - fribidi >=1.0.18,<2.0a0
+  - libpango >=1.58.2,<2.0a0
+  - gtk4 >=4.24.2,<5.0a0
+  - libintl >=1.0,<2.0a0
+  - libasprintf >=1.0,<2.0a0
+  - libgettextpo >=1.0,<2.0a0
+  - libglib >=2.90.2,<3.0a0
+  - ministream >=0.99.1,<0.99.2.0a0
+  license: LGPL-2.1-or-later
+  run_exports:
+    weak:
+    - libadwaita >=1.10.0,<1.11.0a0
+  size: 906710
+  timestamp: 1796316990067
 - conda: https://conda.anaconda.org/conda-forge/osx-64/libasprintf-1.0-h98e67c8_1.conda
   sha256: f27d0c9753eaed041a7cba27226ba063212021a09c7c0f678b7fb3279944d7e5
   md5: af9c0e75dd9fa94ff45782e490fa02e6
@@ -1074,6 +1098,19 @@ packages:
     - libzlib >=1.3.2,<2.0a0
   size: 59298
   timestamp: 1796316104139
+- conda: https://conda.anaconda.org/conda-forge/osx-64/ministream-0.99.1-hbece430_1.conda
+  sha256: 3956ef27ed03f80a15b81fd566646e6809fa65f771a7b07c6a9b6fccb35ff377
+  md5: 2fb69649b7fbcc2a6136fbc21d2be730
+  depends:
+  - __osx >=11.0
+  - libglib >=2.90.0,<3.0a0
+  - libzlib >=1.3.2,<2.0a0
+  license: LGPL-2.1-or-later
+  run_exports:
+    weak:
+    - ministream >=0.99.1,<0.99.2.0a0
+  size: 36739
+  timestamp: 1789954617513
 - conda: https://conda.anaconda.org/conda-forge/osx-64/ncurses-6.6-hcc0dc9a_1.conda
   sha256: 12c1d676b9a0e8109b576672519312c5428308f3f3d7706f8717e2f536d5d9e7
   md5: 88a79390f87c8f3334b9999a892e78d4
@@ -1487,6 +1524,26 @@ packages:
     - libabseil =*=cxx17*
   size: 1301595
   timestamp: 1791373732340
+- conda: https://conda.anaconda.org/conda-forge/osx-arm64/libadwaita-1.10.0-he5dd22e_1.conda
+  sha256: ecaf07a2f06f7657880ac1df139af66f4393f7e363cedbbec3a9a99e8e986a1c
+  md5: 6047ff67e8f2da029c7c25408f9cbcf7
+  depends:
+  - __osx >=11.0
+  - libpango >=1.58.2,<2.0a0
+  - libfreetype >=2.15.0
+  - fribidi >=1.0.18,<2.0a0
+  - libintl >=1.0,<2.0a0
+  - libasprintf >=1.0,<2.0a0
+  - libgettextpo >=1.0,<2.0a0
+  - gtk4 >=4.24.2,<5.0a0
+  - libglib >=2.90.2,<3.0a0
+  - ministream >=0.99.1,<0.99.2.0a0
+  license: LGPL-2.1-or-later
+  run_exports:
+    weak:
+    - libadwaita >=1.10.0,<1.11.0a0
+  size: 865909
+  timestamp: 1796316847959
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/libasprintf-1.0-hae62183_1.conda
   sha256: 4d3c5c529f490fc5b8bd30fc589b500643cc74771f41c13be65c00c0b03817b7
   md5: cbf827f540404f1c9c84bb72da9b3ff2
@@ -2019,6 +2076,19 @@ packages:
     - libzlib >=1.3.2,<2.0a0
   size: 48796
   timestamp: 1796316255728
+- conda: https://conda.anaconda.org/conda-forge/osx-arm64/ministream-0.99.1-hab76ae8_1.conda
+  sha256: b5f3d9ba0a12a2732f23c56b9e04a0d1522b6d676939db2757d75ed22bcbf175
+  md5: e305c9452f43589f9965d37226bd17fc
+  depends:
+  - __osx >=11.0
+  - libzlib >=1.3.2,<2.0a0
+  - libglib >=2.90.0,<3.0a0
+  license: LGPL-2.1-or-later
+  run_exports:
+    weak:
+    - ministream >=0.99.1,<0.99.2.0a0
+  size: 36685
+  timestamp: 1789954536327
 - conda: https://conda.anaconda.org/conda-forge/osx-arm64/ncurses-6.6-he64c551_1.conda
   sha256: 7024a48c8c0d0114ed4ab53c76bf9275d50e91ba7cea367a9aead638d3c29c68
   md5: 3dfa0d0316dc246cd44937a557de4501

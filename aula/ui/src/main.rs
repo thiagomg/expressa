@@ -109,7 +109,7 @@ fn main() {
     prepare_runtime_prefix();
     prefer_software_renderer_on_old_cpus();
     rpc::install_signal_handlers();
-    let app = Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder().application_id(APP_ID).build();
     if atalhos::MACOS {
         // The native application menu and Dock forward Quit to app.quit.
         let quit = gtk::gio::SimpleAction::new("quit", None);
@@ -128,7 +128,7 @@ fn main() {
     }
     let prefs = Prefs::load();
     app.connect_activate(move |app| {
-        build_ui_with_prefs(app, true, prefs.clone());
+        build_ui_with_prefs(app.upcast_ref(), true, prefs.clone());
     });
     app.run();
     if !background::persistence().flush(std::time::Duration::from_secs(3)) {
@@ -211,7 +211,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     let layout = Principal::load();
     let win: ApplicationWindow = layout.get("janela");
     win.set_application(Some(app));
-    win.set_title(Some(APP_TITLE));
     let project_path: Label = layout.get("caminho");
     if !prefs.pasta.is_empty() {
         let path = expand_tilde(&prefs.pasta);
@@ -299,6 +298,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         cursor_pos: layout.get("cursor"),
         diag_label: layout.get("diagnostico"),
         window: win.clone(),
+        window_title: layout.get("titulo_janela"),
         languages,
         schemes,
         prefs,
@@ -369,8 +369,14 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         });
     }
 
+    let bar: gtk::PopoverMenuBar = layout.get("barra_menu");
+    if atalhos::MACOS {
+        app.set_menubar(Some(&menubar));
+        bar.set_visible(false);
+    } else {
+        bar.set_menu_model(Some(&menubar));
+    }
     install_menubar(
-        &menubar,
         &win,
         &ui,
         &file_scroll,
@@ -657,6 +663,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         });
     }
 
+    refresh_title(&ui);
     apply_theme(&ui);
     if !startup {
         return ui;

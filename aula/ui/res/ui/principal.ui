@@ -3,219 +3,237 @@
 <interface>
   <!-- interface-name principal.ui -->
   <requires lib="gtk" version="4.10"/>
-  <object class="GtkApplicationWindow" id="janela">
+  <requires lib="libadwaita" version="1.4"/>
+  <object class="AdwApplicationWindow" id="janela">
     <property name="default-height">900</property>
     <property name="default-width">1400</property>
-    <child>
-      <object class="GtkBox">
-        <property name="orientation">vertical</property>
-        <property name="spacing">6</property>
-        <child>
-          <object class="GtkBox" id="barra_argumentos">
-            <property name="margin-end">8</property>
-            <property name="margin-start">8</property>
-            <property name="spacing">8</property>
-            <child>
-              <object class="GtkLabel">
-                <property name="label">argumentos:</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkEntry" id="argumentos">
-                <property name="hexpand">true</property>
-                <property name="placeholder-text">argumentos (ex.: Thiago --ajuda)</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="letra_menor">
-                <property name="label">A−</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="letra_maior">
-                <property name="label">A+</property>
-              </object>
+    <property name="content">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar">
+            <property name="title-widget">
+              <object class="AdwWindowTitle" id="titulo_janela"/>
+            </property>
+            <child type="start">
+              <object class="GtkPopoverMenuBar" id="barra_menu"/>
             </child>
           </object>
         </child>
-        <child>
-          <object class="GtkFlowBox" id="barra_execucao">
-            <property name="column-spacing">8</property>
-            <property name="hexpand">true</property>
-            <property name="margin-end">8</property>
-            <property name="margin-start">8</property>
-            <property name="max-children-per-line">24</property>
-            <property name="min-children-per-line">1</property>
-            <property name="row-spacing">4</property>
-            <property name="selection-mode">none</property>
-            <property name="visible">false</property>
+        <property name="content">
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">6</property>
             <child>
-              <object class="GtkLabel" id="estado_execucao">
-                <property name="width-chars">11</property>
-                <property name="xalign">0</property>
+              <object class="GtkBox" id="barra_argumentos">
+                <property name="margin-end">8</property>
+                <property name="margin-start">8</property>
+                <property name="spacing">8</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">argumentos:</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkEntry" id="argumentos">
+                    <property name="hexpand">true</property>
+                    <property name="placeholder-text">argumentos (ex.: Thiago --ajuda)</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="letra_menor">
+                    <property name="label">A−</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="letra_maior">
+                    <property name="label">A+</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkFlowBox" id="barra_execucao">
+                <property name="column-spacing">8</property>
+                <property name="hexpand">true</property>
+                <property name="margin-end">8</property>
+                <property name="margin-start">8</property>
+                <property name="max-children-per-line">24</property>
+                <property name="min-children-per-line">1</property>
+                <property name="row-spacing">4</property>
+                <property name="selection-mode">none</property>
+                <property name="visible">false</property>
+                <child>
+                  <object class="GtkLabel" id="estado_execucao">
+                    <property name="width-chars">11</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="aula-run-estado"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="continuar">
+                    <property name="action-name">win.continuar</property>
+                    <property name="label">Continuar</property>
+                    <property name="tooltip-text">Continuar até o próximo ponto (F5)</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="proximo">
+                    <property name="action-name">win.proximo</property>
+                    <property name="label">Próximo</property>
+                    <property name="tooltip-text">Próxima linha (F10)</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="entrar">
+                    <property name="action-name">win.entrar</property>
+                    <property name="label">Entrar</property>
+                    <property name="tooltip-text">Entrar na função (F11)</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="sair">
+                    <property name="action-name">win.sair</property>
+                    <property name="label">Sair da função</property>
+                    <property name="tooltip-text">Sair da função atual (Shift+F11)</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="parar">
+                    <property name="action-name">win.parar</property>
+                    <property name="label">Parar</property>
+                    <property name="tooltip-text">Parar o programa</property>
+                  </object>
+                </child>
                 <style>
-                  <class name="aula-run-estado"/>
+                  <class name="aula-run-bar"/>
                 </style>
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="continuar">
-                <property name="action-name">win.continuar</property>
-                <property name="label">Continuar</property>
-                <property name="tooltip-text">Continuar até o próximo ponto (F5)</property>
+              <object class="GtkRevealer" id="busca">
+                <child>
+                  <object class="GtkBox" id="barra_busca">
+                    <property name="margin-end">8</property>
+                    <property name="margin-start">8</property>
+                    <property name="spacing">6</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">buscar:</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkEntry" id="buscar">
+                        <property name="hexpand">true</property>
+                        <property name="placeholder-text">buscar</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="proxima_ocorrencia">
+                        <property name="label">↓</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="ocorrencia_anterior">
+                        <property name="label">↑</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkToggleButton" id="maiusculas">
+                        <property name="label">Aa</property>
+                        <property name="tooltip-text">Diferenciar maiúsculas de minúsculas</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkToggleButton" id="palavra_inteira">
+                        <property name="label">Palavra</property>
+                        <property name="tooltip-text">Só a palavra inteira (`soma` não acha `somatorio`)</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkToggleButton" id="regex">
+                        <property name="label">.*</property>
+                        <property name="tooltip-text">Expressão regular (ex.: `nota[0-9]`)</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">trocar:</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkEntry" id="substituir">
+                        <property name="hexpand">true</property>
+                        <property name="placeholder-text">substituir por</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="trocar">
+                        <property name="label">Trocar</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="trocar_todas">
+                        <property name="label">Todas</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="fechar_busca">
+                        <property name="label">Fechar</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
               </object>
             </child>
             <child>
-              <object class="GtkButton" id="proximo">
-                <property name="action-name">win.proximo</property>
-                <property name="label">Próximo</property>
-                <property name="tooltip-text">Próxima linha (F10)</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="entrar">
-                <property name="action-name">win.entrar</property>
-                <property name="label">Entrar</property>
-                <property name="tooltip-text">Entrar na função (F11)</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="sair">
-                <property name="action-name">win.sair</property>
-                <property name="label">Sair da função</property>
-                <property name="tooltip-text">Sair da função atual (Shift+F11)</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton" id="parar">
-                <property name="action-name">win.parar</property>
-                <property name="label">Parar</property>
-                <property name="tooltip-text">Parar o programa</property>
-              </object>
-            </child>
-            <style>
-              <class name="aula-run-bar"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkRevealer" id="busca">
-            <child>
-              <object class="GtkBox" id="barra_busca">
-                <property name="margin-end">8</property>
-                <property name="margin-start">8</property>
-                <property name="spacing">6</property>
-                <child>
-                  <object class="GtkLabel">
-                    <property name="label">buscar:</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkEntry" id="buscar">
-                    <property name="hexpand">true</property>
-                    <property name="placeholder-text">buscar</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkButton" id="proxima_ocorrencia">
-                    <property name="label">↓</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkButton" id="ocorrencia_anterior">
-                    <property name="label">↑</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="maiusculas">
-                    <property name="label">Aa</property>
-                    <property name="tooltip-text">Diferenciar maiúsculas de minúsculas</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="palavra_inteira">
-                    <property name="label">Palavra</property>
-                    <property name="tooltip-text">Só a palavra inteira (`soma` não acha `somatorio`)</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkToggleButton" id="regex">
-                    <property name="label">.*</property>
-                    <property name="tooltip-text">Expressão regular (ex.: `nota[0-9]`)</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkLabel">
-                    <property name="label">trocar:</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkEntry" id="substituir">
-                    <property name="hexpand">true</property>
-                    <property name="placeholder-text">substituir por</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkButton" id="trocar">
-                    <property name="label">Trocar</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkButton" id="trocar_todas">
-                    <property name="label">Todas</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkButton" id="fechar_busca">
-                    <property name="label">Fechar</property>
-                  </object>
-                </child>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkPaned" id="divisor_arquivos">
-            <property name="end-child">
-              <object class="GtkPaned" id="divisor_depurador">
-                <property name="resize-end-child">false</property>
-                <property name="start-child">
-                  <object class="GtkPaned" id="divisor_ajuda">
+              <object class="GtkPaned" id="divisor_arquivos">
+                <property name="end-child">
+                  <object class="GtkPaned" id="divisor_depurador">
                     <property name="resize-end-child">false</property>
-                    <property name="shrink-end-child">false</property>
                     <property name="start-child">
-                      <object class="GtkPaned" id="divisor_editor">
-                        <property name="end-child">
-                          <object class="GtkBox" id="inferior">
-                            <property name="hexpand">true</property>
-                            <property name="orientation">vertical</property>
-                            <child>
-                              <object class="GtkNotebook" id="painel_inferior">
-                                <property name="vexpand">true</property>
-                                <child>
-                                  <object class="GtkScrolledWindow" id="saida">
-                                    <property name="hexpand">true</property>
-                                    <property name="min-content-height">64</property>
-                                    <property name="vexpand">true</property>
-                                  </object>
-                                </child>
-                                <child type="tab">
-                                  <object class="GtkLabel">
-                                    <property name="label">Saída</property>
-                                  </object>
-                                </child>
-                              </object>
-                            </child>
-                          </object>
-                        </property>
-                        <property name="orientation">vertical</property>
+                      <object class="GtkPaned" id="divisor_ajuda">
                         <property name="resize-end-child">false</property>
                         <property name="shrink-end-child">false</property>
                         <property name="start-child">
-                          <object class="GtkNotebook" id="abas">
-                            <property name="hexpand">true</property>
-                            <property name="scrollable">true</property>
-                            <property name="vexpand">true</property>
+                          <object class="GtkPaned" id="divisor_editor">
+                            <property name="end-child">
+                              <object class="GtkBox" id="inferior">
+                                <property name="hexpand">true</property>
+                                <property name="orientation">vertical</property>
+                                <child>
+                                  <object class="GtkNotebook" id="painel_inferior">
+                                    <property name="vexpand">true</property>
+                                    <child>
+                                      <object class="GtkScrolledWindow" id="saida">
+                                        <property name="hexpand">true</property>
+                                        <property name="min-content-height">64</property>
+                                        <property name="vexpand">true</property>
+                                      </object>
+                                    </child>
+                                    <child type="tab">
+                                      <object class="GtkLabel">
+                                        <property name="label">Saída</property>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                            <property name="orientation">vertical</property>
+                            <property name="resize-end-child">false</property>
+                            <property name="shrink-end-child">false</property>
+                            <property name="start-child">
+                              <object class="GtkNotebook" id="abas">
+                                <property name="hexpand">true</property>
+                                <property name="scrollable">true</property>
+                                <property name="vexpand">true</property>
+                              </object>
+                            </property>
+                            <style>
+                              <class name="aula-paned"/>
+                            </style>
                           </object>
                         </property>
                         <style>
@@ -228,98 +246,95 @@
                     </style>
                   </object>
                 </property>
+                <property name="position">240</property>
+                <property name="resize-start-child">false</property>
+                <property name="start-child">
+                  <object class="GtkScrolledWindow" id="arquivos"/>
+                </property>
+                <property name="vexpand">true</property>
                 <style>
                   <class name="aula-paned"/>
                 </style>
               </object>
-            </property>
-            <property name="position">240</property>
-            <property name="resize-start-child">false</property>
-            <property name="start-child">
-              <object class="GtkScrolledWindow" id="arquivos"/>
-            </property>
-            <property name="vexpand">true</property>
-            <style>
-              <class name="aula-paned"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox" id="aviso_atualizacao">
-            <property name="halign">end</property>
-            <property name="margin-end">8</property>
-            <property name="spacing">4</property>
-            <property name="visible">false</property>
-            <child>
-              <object class="GtkLinkButton" id="link_atualizacao">
-                <property name="uri">https://expressa.blogaro.com.br/page/downloads/</property>
-              </object>
             </child>
             <child>
-              <object class="GtkButton" id="dispensar_atualizacao">
-                <property name="icon-name">window-close-symbolic</property>
-                <property name="tooltip-text">Dispensar aviso de atualização</property>
-                <style>
-                  <class name="flat"/>
-                </style>
-              </object>
-            </child>
-          </object>
-        </child>
-        <child>
-          <object class="GtkBox" id="barra_status">
-            <property name="margin-bottom">6</property>
-            <property name="margin-end">8</property>
-            <property name="margin-start">8</property>
-            <property name="spacing">12</property>
-            <child>
-              <object class="GtkLabel" id="status">
-                <property name="hexpand">true</property>
-                <property name="label">escolha uma pasta para o projeto</property>
-                <property name="xalign">0</property>
-                <style>
-                  <class name="dim-label"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkMenuButton" id="operacoes">
-                <property name="label">Operações</property>
+              <object class="GtkBox" id="aviso_atualizacao">
+                <property name="halign">end</property>
+                <property name="margin-end">8</property>
+                <property name="spacing">4</property>
                 <property name="visible">false</property>
+                <child>
+                  <object class="GtkLinkButton" id="link_atualizacao">
+                    <property name="uri">https://expressa.blogaro.com.br/page/downloads/</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="dispensar_atualizacao">
+                    <property name="icon-name">window-close-symbolic</property>
+                    <property name="tooltip-text">Dispensar aviso de atualização</property>
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                  </object>
+                </child>
               </object>
             </child>
             <child>
-              <object class="GtkLabel" id="cursor">
-                <property name="label">1:1</property>
-                <property name="width-chars">8</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="dim-label"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkLabel" id="diagnostico">
-                <property name="ellipsize">end</property>
-                <property name="max-width-chars">80</property>
-                <property name="xalign">1</property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkLabel" id="caminho">
-                <property name="ellipsize">middle</property>
-                <property name="max-width-chars">42</property>
-                <property name="selectable">true</property>
-                <property name="xalign">1</property>
-                <style>
-                  <class name="dim-label"/>
-                </style>
+              <object class="GtkBox" id="barra_status">
+                <property name="margin-bottom">6</property>
+                <property name="margin-end">8</property>
+                <property name="margin-start">8</property>
+                <property name="spacing">12</property>
+                <child>
+                  <object class="GtkLabel" id="status">
+                    <property name="hexpand">true</property>
+                    <property name="label">escolha uma pasta para o projeto</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="dim-label"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkMenuButton" id="operacoes">
+                    <property name="label">Operações</property>
+                    <property name="visible">false</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="cursor">
+                    <property name="label">1:1</property>
+                    <property name="width-chars">8</property>
+                    <property name="xalign">1</property>
+                    <style>
+                      <class name="dim-label"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="diagnostico">
+                    <property name="ellipsize">end</property>
+                    <property name="max-width-chars">80</property>
+                    <property name="xalign">1</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="caminho">
+                    <property name="ellipsize">middle</property>
+                    <property name="max-width-chars">42</property>
+                    <property name="selectable">true</property>
+                    <property name="xalign">1</property>
+                    <style>
+                      <class name="dim-label"/>
+                    </style>
+                  </object>
+                </child>
               </object>
             </child>
           </object>
-        </child>
+        </property>
       </object>
-    </child>
+    </property>
     <style>
       <class name="aula-window"/>
     </style>

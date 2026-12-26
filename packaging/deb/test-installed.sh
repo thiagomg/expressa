@@ -19,7 +19,7 @@ docker run --rm -e DEBIAN_FRONTEND=noninteractive \
     "ubuntu:$version" bash -euc '
         apt-get update -qq
         apt-get install -y --no-install-recommends /expressa.deb
-        dpkg-query -W expressa libgtk-4-1 libgtksourceview-5-0
+        dpkg-query -W expressa libadwaita-1-0 libgtk-4-1 libgtksourceview-5-0
         apt-get install -y --no-install-recommends xvfb xauth xdotool dbus-daemon fonts-dejavu-core
         test ! -e /src
         if command -v cambalache; then exit 1; fi

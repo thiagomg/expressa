@@ -58,12 +58,14 @@ button:disabled, button:disabled:hover {
   border-color: alpha(@aula_fg, 0.12);
 }
 button:disabled label { color: inherit; }
-menubar {
+headerbar, menubar {
+  background-image: none;
   background-color: @aula_bg;
   color: @aula_fg;
   box-shadow: none;
   border: none;
 }
+headerbar windowcontrols button,
 menubar button {
   background-image: none;
   background-color: transparent;

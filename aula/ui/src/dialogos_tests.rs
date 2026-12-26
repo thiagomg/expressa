@@ -466,3 +466,25 @@ fn sincronizacao_atualiza_revisa_e_libera_a_janela() {
         });
     });
 }
+
+#[test]
+fn remote_header_identifies_the_student_and_project() {
+    gtk_test::run_isolated(|| {
+        let (ui, dir, _app) = ui();
+        with_server(dir.path(), |rpc| {
+            {
+                let mut u = ui.borrow_mut();
+                u.files = Files::Remote {
+                    rpc,
+                    projeto: "aula-03".into(),
+                };
+                u.project = "ana".into();
+            }
+            open_doc(&ui, Some("exemplo.lep".into()), "1");
+            let header = ui.borrow().window_title.clone();
+            assert_eq!(header.title(), "exemplo.lep");
+            assert_eq!(header.subtitle(), "ana / aula-03");
+            dispose(&ui);
+        });
+    });
+}

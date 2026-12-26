@@ -1,12 +1,12 @@
 <?xml version='1.0' encoding='UTF-8' standalone='no'?>
 <!DOCTYPE cambalache-project SYSTEM "cambalache-project.dtd">
 <!-- Created with Cambalache 1.0.3 -->
-<cambalache-project version="1.0.0" target_tk="gtk-4.0">
+<cambalache-project version="1.0.0" target_tk="gtk-4.0" depends="libadwaita-1">
   <ui filename="menus.ui" sha256="f34ecb6a9160c8fb50191632cfcf95252da8d9a91adb0ef77904c0efc3f654a4"/>
   <ui filename="ir-para-linha.ui" sha256="a9aa60c2bb27ff141ebdc50c8914dff2064324345ad02bb42cdefb78f361993f"/>
   <ui filename="perguntar-linha.ui" sha256="5a1c225780d33f7094fcf34fb9d4842b59fb5cbc3b3bee89b7a19606020d6f72"/>
   <ui filename="preferencias.ui" sha256="67a6c9de2bc4ab186ab382466aa979efa8752702dcf53ccd48153a4b2ad11caa"/>
-  <ui filename="principal.ui" sha256="ba7dc40c0e8f960bb414b5c7f7cb2104e719f6f716aa04a325146546af8cbfb6"/>
+  <ui filename="principal.ui" sha256="091dd157c17c791e2d7d22c72ed25ced4393ee811c2d2ebf6f568e9d24306bec"/>
   <ui template-class="ExpressaPainelBusca" filename="busca-projeto.ui" sha256="ccca52b0a10a9af353422025a5925e1a389d6fd861b1d5ee4bd87f36afc80e67"/>
   <ui template-class="ExpressaPainelAjuda" filename="ajuda.ui" sha256="ef82e3c270720d876fa45cdb622c115b793e3a1e4dab7b0750a1bd943785a0b4"/>
   <ui template-class="ExpressaPainelRepl" filename="repl.ui" sha256="8d307c293524e8f945af8100b9f6f338044373e0cd74b62f18717e8d021bc8b4"/>

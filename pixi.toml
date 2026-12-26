@@ -9,6 +9,7 @@ platforms = [
 [dependencies]
 cmake = ">=3.31,<5"
 gtk4 = ">=4.10,<5"
+libadwaita = ">=1.4,<2"
 gtksourceview = ">=5.4,<6"
 adwaita-icon-theme = "*"
 gdk-pixbuf = "*"

@@ -14,7 +14,7 @@ docker run --rm --entrypoint bash \
     "expressa-deb:$version" -euc '
         apt-get update -qq
         apt-get install -yqq --no-install-recommends xvfb xauth dbus-daemon fonts-dejavu-core
-        pkg-config --modversion gtk4 gtksourceview-5
+        pkg-config --modversion gtk4 libadwaita-1 gtksourceview-5
         xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- \
             env GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none \
             cargo test -p expressa-aula --locked -- --test-threads=1 --nocapture

@@ -262,7 +262,6 @@ fn localize_menu_accels(menu: &gio::Menu) {
 }
 
 pub(crate) fn install_menubar(
-    model: &gio::Menu,
     win: &ApplicationWindow,
     ui: &UiRc,
     file_scroll: &ScrolledWindow,
@@ -367,10 +366,6 @@ pub(crate) fn install_menubar(
     }
 
     projetos_menu::install(ui);
-    if let Some(app) = win.application() {
-        app.set_menubar(Some(model));
-    }
-    win.set_show_menubar(true);
     menu_teclado::install(win);
 }
 

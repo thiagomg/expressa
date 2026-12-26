@@ -35,6 +35,7 @@ $gtkInc = Join-Path $gtk "include"
 if ($env:INCLUDE) { $env:INCLUDE = "$gtkInc;$env:INCLUDE" } else { $env:INCLUDE = $gtkInc }
 
 $gtkVer = & $env:PKG_CONFIG --modversion gtk4
+$adwVer = & $env:PKG_CONFIG --modversion libadwaita-1
 $svVer = & $env:PKG_CONFIG --modversion gtksourceview-5
 $protocVer = & $env:PROTOC --version
-Write-Host "deps ativo: gtk4 $gtkVer, gtksourceview-5 $svVer, $protocVer"
+Write-Host "deps ativo: gtk4 $gtkVer, libadwaita $adwVer, gtksourceview-5 $svVer, $protocVer"

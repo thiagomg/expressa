@@ -58,9 +58,18 @@ fn describe(model: &gio::MenuModel, win: &ApplicationWindow, indent: &str, out: 
 }
 
 fn assert_menu(app: &Application, win: &ApplicationWindow, expected: &str) {
-    assert!(win.shows_menubar());
+    assert!(win.is::<adw::ApplicationWindow>());
+    assert!(!win.shows_menubar());
+    let bar: gtk::PopoverMenuBar = gtk_test::control(win.upcast_ref(), "barra_menu");
+    let model = if atalhos::MACOS {
+        assert!(!bar.is_visible());
+        app.menubar().unwrap()
+    } else {
+        assert!(bar.is_visible());
+        bar.menu_model().unwrap()
+    };
     let mut text = String::new();
-    describe(&app.menubar().unwrap(), win, "", &mut text);
+    describe(&model, win, "", &mut text);
     let mut lines = text.lines();
     for (i, line) in expected.lines().enumerate() {
         assert_eq!(lines.next(), Some(line), "menu line {}", i + 1);
@@ -129,6 +138,7 @@ fn installed_menu_tracks_local_and_remote_projects() {
                 u.projects_menu.clone(),
             )
         };
+        win.present();
         let local = LOCAL.replace(
             "<Primary>",
             if atalhos::MACOS {
@@ -216,6 +226,7 @@ fn installed_shortcuts_save_run_debug_step_and_resume() {
         *doc.revision.borrow_mut() = Some(expressa_aula_storage::revision(b"1"));
         let source = "escreva(123)\nescreva(456)\nescreva(789)\n";
         doc.buffer.set_text(source);
+        assert_eq!(ui.borrow().window_title.title(), "● main.lep");
         assert!(doc.is_dirty());
         activate_shortcut(
             &win,
@@ -227,6 +238,7 @@ fn installed_shortcuts_save_run_debug_step_and_resume() {
             Bubble,
         );
         spin_until(|| !doc.is_dirty());
+        assert_eq!(ui.borrow().window_title.title(), "main.lep");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
 
         let idle = || ui.borrow().execucao.execution.availability().is_ok();
