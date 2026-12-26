@@ -81,7 +81,7 @@ pub fn funcoes_do_arquivo(ui: &UiRc) {
     );
 }
 
-/// Arquivo → Local → Projetos recentes.
+/// Arquivo → Projetos recentes.
 pub fn recentes(ui: &UiRc) {
     let (window, recentes) = {
         let u = ui.borrow();

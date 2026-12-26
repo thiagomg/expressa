@@ -157,45 +157,31 @@ pub(crate) fn ask_server(ui: &UiRc) {
     conectar_servidor(ui, url, aluno, atual);
 }
 
-/// Arquivo → Remoto → Novo projeto: the project list of the connected student,
-/// or the server dialog when the window is not on a server.
-pub(crate) fn trocar_projeto(ui: &UiRc) {
-    let conectado = {
-        let u = ui.borrow();
-        match &u.files {
-            Files::Remote { rpc, .. } => {
-                Some((Arc::clone(rpc), u.prefs.servidor.clone(), u.project.clone()))
-            }
-            _ => None,
-        }
-    };
-    match conectado {
-        Some((rpc, url, aluno)) => abrir_projeto_remoto(ui, rpc, url, aluno),
-        None => ask_server(ui),
-    }
-}
-
-/// Shows `aluno`'s projects on `rpc`; the one chosen opens, after the usual
-/// question about unsaved tabs.
-pub(crate) fn abrir_projeto_remoto(ui: &UiRc, rpc: Arc<Rpc>, url: String, aluno: String) {
+/// Both server commands share the picker. Only the initial focus differs.
+pub(crate) fn trocar_projeto(ui: &UiRc, novo: bool) {
     if !can_change_project(ui) {
         return;
     }
-    let atual = {
+    let (rpc, url, aluno, atual) = {
         let u = ui.borrow();
-        match &u.files {
-            Files::Remote { projeto, .. } if u.project == aluno => projeto.clone(),
-            _ => u.prefs.projeto.clone(),
-        }
+        let Files::Remote { rpc, projeto } = &u.files else {
+            return;
+        };
+        (
+            Arc::clone(rpc),
+            u.prefs.servidor.clone(),
+            u.project.clone(),
+            projeto.clone(),
+        )
     };
-    listar_e_escolher(ui, rpc, url, aluno, atual, true);
+    ui.borrow_mut().navigation_epoch += 1;
+    listar_e_escolher(ui, rpc, url, aluno, atual, novo);
 }
 
-pub(crate) fn navigation_task<T: Send + 'static>(
+fn navigation_task<T: Send + 'static>(
     ui: &UiRc,
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
     done: impl FnOnce(&UiRc, T) + 'static,
-    mostrar_erro: bool,
 ) {
     let epoch = ui.borrow().navigation_epoch;
     let reply = background::Reply::spawn(epoch, work);
@@ -221,9 +207,7 @@ pub(crate) fn navigation_task<T: Send + 'static>(
                 glib::ControlFlow::Break
             }
             background::Poll::Ready(Err(e)) => {
-                if mostrar_erro {
-                    set_status(&ui, &e);
-                }
+                set_status(&ui, &e);
                 glib::ControlFlow::Break
             }
             background::Poll::Pending => glib::ControlFlow::Continue,
@@ -244,11 +228,10 @@ pub(crate) fn conectar_servidor(ui: &UiRc, url: String, aluno: String, atual: St
         ui,
         move || Rpc::connect(&address).map(Arc::new),
         move |ui, rpc| listar_e_escolher(ui, rpc, url, aluno, atual, false),
-        true,
     );
 }
 
-pub(crate) fn listar_e_escolher(
+fn listar_e_escolher(
     ui: &UiRc,
     rpc: Arc<Rpc>,
     url: String,
@@ -287,7 +270,6 @@ pub(crate) fn listar_e_escolher(
                 },
             );
         },
-        true,
     );
 }
 
@@ -455,7 +437,7 @@ pub(crate) fn escolher_projeto(
                     rpc.create_project(&aluno, &nome)
                         .and_then(|()| rpc.list_projects(&aluno))
                 },
-                move |ui, result| {
+                move |_, result| {
                     criar.set_sensitive(true);
                     if !dialog.is_visible() {
                         return;
@@ -465,7 +447,6 @@ pub(crate) fn escolher_projeto(
                             preencher(lista, &criado);
                             novo.set_text("");
                             aviso.set_text(&format!("criado `{criado}`: aperte Abrir"));
-                            projetos_menu::refresh(ui);
                         }
                         Err(e) => aviso.set_text(&e),
                     }
@@ -484,10 +465,10 @@ pub(crate) fn escolher_projeto(
         move |_| dialog.close()
     ));
     dialog.present();
-    if vazio || novo_projeto {
-        novo.grab_focus();
+    if !novo_projeto && let Some(row) = lista.selected_row() {
+        row.grab_focus();
     } else {
-        lista.grab_focus();
+        novo.grab_focus();
     }
 }
 
@@ -550,8 +531,6 @@ pub(crate) fn finish_open(ui: &UiRc) {
         (u.repl.clone(), diretorio)
     };
     repl.definir_diretorio(diretorio);
-    projetos_menu::rebuild(ui);
-    projetos_menu::refresh(ui);
     refresh_title(ui);
     refresh_diag_label(ui);
     let (files, project) = {

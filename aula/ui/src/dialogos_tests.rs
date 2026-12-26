@@ -199,11 +199,6 @@ fn preferencias_open_without_writing_and_restore_saved_font_after_restart() {
         let ui = build_ui_with_prefs(&app, false, initial.clone());
         let win = ui.borrow().window.clone();
         win.present();
-        let changes = Rc::new(std::cell::Cell::new(0));
-        let count = changes.clone();
-        win.lookup_action("tema")
-            .unwrap()
-            .connect_state_notify(move |_| count.set(count.get() + 1));
         trigger_win_action(&win, "preferencias");
         let dialog = dialog_for(&win);
         let family = control::<gtk::DropDown>(&dialog, "fonte");
@@ -215,7 +210,6 @@ fn preferencias_open_without_writing_and_restore_saved_font_after_restart() {
         assert_eq!(ui.borrow().prefs, initial);
         flush();
         assert!(!path.exists(), "opening preferences wrote a file");
-        assert_eq!(changes.get(), 0);
         for id in ["tema_escuro", "fonte", "tamanho"] {
             assert_eq!(child(&dialog, id).list_mnemonic_labels().len(), 1, "{id}");
         }
@@ -257,7 +251,7 @@ fn preferencias_open_without_writing_and_restore_saved_font_after_restart() {
 }
 
 #[test]
-fn preferencias_follow_the_menu_editor_and_console() {
+fn preferencias_update_preview_editor_and_console() {
     gtk_test::run(|| {
         let (ui, _dir, _app) = ui();
         let win = ui.borrow().window.clone();
@@ -273,14 +267,13 @@ fn preferencias_follow_the_menu_editor_and_console() {
         let buffer = preview.buffer().downcast::<sourceview5::Buffer>().unwrap();
         assert!(!preview.is_editable());
         let light = stderr.foreground_rgba().unwrap();
-        let theme = win.lookup_action("tema").unwrap();
-        theme.activate(Some(&"escuro".to_variant()));
+        dark.set_active(true);
         assert!(dark.is_active() && ui.borrow().prefs.dark);
         assert_eq!(buffer.style_scheme(), theme_scheme(&ui).1);
         assert_eq!(doc.buffer.style_scheme(), buffer.style_scheme());
         assert_ne!(stderr.foreground_rgba().unwrap(), light);
         dark.set_active(false);
-        assert_eq!(theme.state(), Some("claro".to_variant()));
+        assert!(!ui.borrow().prefs.dark);
         assert_eq!(doc.buffer.style_scheme(), buffer.style_scheme());
         assert_eq!(buffer.style_scheme(), theme_scheme(&ui).1);
         assert_eq!(stderr.foreground_rgba().unwrap(), light);
@@ -484,6 +477,58 @@ fn remote_header_identifies_the_student_and_project() {
             let header = ui.borrow().window_title.clone();
             assert_eq!(header.title(), "exemplo.lep");
             assert_eq!(header.subtitle(), "ana / aula-03");
+            dispose(&ui);
+        });
+    });
+}
+
+#[test]
+fn server_menu_lists_current_projects_and_focuses_creation_separately() {
+    gtk_test::run_isolated(|| {
+        let (ui, dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.present();
+        with_server(dir.path(), |rpc| {
+            rpc.create_project("ana", "b").unwrap();
+            {
+                let mut u = ui.borrow_mut();
+                u.files = Files::Remote {
+                    rpc: rpc.clone(),
+                    projeto: "b".into(),
+                };
+                u.project = "ana".into();
+            }
+            refresh_title(&ui);
+            for name in ["trocar-projeto", "novo-projeto-remoto", "sincronizacao"] {
+                assert!(win.lookup_action(name).unwrap().is_enabled(), "{name}");
+            }
+            // A project created after connecting must appear on the next request.
+            rpc.create_project("ana", "a").unwrap();
+            for action in ["trocar-projeto", "novo-projeto-remoto"] {
+                trigger_win_action(&win, action);
+                spin_until(|| {
+                    gtk::Window::list_toplevels().iter().any(|w| {
+                        w.downcast_ref::<gtk::Window>().is_some_and(|w| {
+                            w.is_visible() && w.transient_for().as_ref() == Some(win.upcast_ref())
+                        })
+                    })
+                });
+                let dialog = dialog_for(&win);
+                let list = control::<gtk::ListBox>(&dialog, "lista");
+                let selected = list.selected_row().unwrap();
+                assert_eq!(
+                    selected.child().and_downcast::<Label>().unwrap().text(),
+                    "b"
+                );
+                assert!(list.row_at_index(1).is_some());
+                let focus = GtkWindowExt::focus(&dialog).unwrap();
+                if action == "trocar-projeto" {
+                    assert_eq!(focus, selected.upcast::<gtk::Widget>());
+                } else {
+                    assert!(focus.is_ancestor(&control::<Entry>(&dialog, "novo")));
+                }
+                dialog.close();
+            }
             dispose(&ui);
         });
     });

@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{ApplicationWindow, Button, Entry, FlowBox, Label, Revealer, TreeStore, TreeView};
@@ -105,9 +104,6 @@ pub(crate) struct Ui {
     pub(crate) file_operations: HashMap<String, u64>,
     pub(crate) next_file_operation: u64,
     pub(crate) navigation_epoch: u64,
-    pub(crate) listing_epoch: u64,
-    pub(crate) remote_menu: gio::Menu,
-    pub(crate) projects_menu: gio::Menu,
     pub(crate) files: Files,
     /// Folder name locally, student name on a remote server.
     pub(crate) project: String,

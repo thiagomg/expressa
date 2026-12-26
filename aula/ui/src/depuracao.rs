@@ -475,7 +475,7 @@ pub(crate) fn highlight_execution_error(
         doc.show_debug_line(line, true);
     } else {
         let message =
-            "o código foi alterado desde esta execução; consulte Ver → Ver código executado";
+            "o código foi alterado desde esta execução; consulte Depurar → Ver código executado";
         set_status(ui, message);
     }
 }

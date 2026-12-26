@@ -1136,7 +1136,7 @@ parada; F10 próximo; F11 entrar.
 Durante uma pausa, o código-fonte da versão em execução aparece em uma
 visualização somente para leitura. **Parar** fecha essa visualização imediatamente
 e retorna ao editor; o término da execução também a fecha. Erros de **F5** aparecem no console e apontam para o código editável quando
-ele corresponde à versão executada. **Ver → Ver código executado** permite consultar
+ele corresponde à versão executada. **Depurar → Ver código executado** permite consultar
 essa versão explicitamente, inclusive quando você já alterou o texto atual.
 
 ---

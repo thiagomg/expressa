@@ -36,7 +36,8 @@ mod identidade;
 mod indent;
 mod janela_graf;
 mod lang;
-mod menu_teclado;
+#[cfg(test)]
+mod menu_contract_tests;
 mod navegar;
 mod operations;
 mod painel_repl;
@@ -48,7 +49,6 @@ mod preferencias;
 #[cfg(test)]
 mod principal_tests;
 mod projeto;
-mod projetos_menu;
 mod recuperacao;
 mod recursos;
 #[cfg(test)]
@@ -250,7 +250,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     graficos.set_application(app);
     let telas_graf = janela_graf::Painel::new();
 
-    let (menubar, remote_menu) = load_menubar();
+    let menubar = load_menubar();
     let ui: UiRc = Rc::new(RefCell::new(Ui {
         depuracao: Depuracao {
             watches: Vec::new(),
@@ -277,9 +277,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         file_operations: HashMap::new(),
         next_file_operation: 0,
         navigation_epoch: 0,
-        listing_epoch: 0,
-        remote_menu,
-        projects_menu: gio::Menu::new(),
         files: Files::None,
         project: String::new(),
         project_path,

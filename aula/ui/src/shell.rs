@@ -198,14 +198,6 @@ pub(crate) fn trigger_win_action(win: &ApplicationWindow, name: &str) {
     }
 }
 
-pub(crate) fn set_action_state_str(win: &ApplicationWindow, name: &str, value: &str) {
-    if let Some(a) = win.lookup_action(name)
-        && let Ok(a) = a.downcast::<gio::SimpleAction>()
-    {
-        a.set_state(&value.to_variant());
-    }
-}
-
 pub(crate) fn set_project_path(ui: &UiRc, shown: &str, tooltip: Option<&str>) {
     let u = ui.borrow();
     u.project_path.set_text(shown);
@@ -221,19 +213,12 @@ pub(crate) fn set_local_project_path(ui: &UiRc, path: &std::path::Path) {
     set_project_path(ui, &path_for_display(path), Some(&full));
 }
 
-/// Both handles come from the same tree. Project refreshes edit the submenu
-/// in place after the builder has been dropped.
-pub(crate) fn load_menubar() -> (gio::Menu, gio::Menu) {
-    let builder = crate::recursos::interface("menus.ui");
-    let menu = |id: &str| {
-        builder
-            .object::<gio::Menu>(id)
-            .unwrap_or_else(|| panic!("menus.ui: menu ausente ou inválido: {id}"))
-    };
-    let principal = menu("principal");
-    let remoto = menu("remoto");
+pub(crate) fn load_menubar() -> gio::Menu {
+    let principal = crate::recursos::interface("menus.ui")
+        .object::<gio::Menu>("principal")
+        .expect("menus.ui: menu principal ausente ou inválido");
     localize_menu_accels(&principal);
-    (principal, remoto)
+    principal
 }
 
 // Only the displayed accelerators need adapting. Shortcut controllers still
@@ -282,7 +267,7 @@ pub(crate) fn install_menubar(
         choose_local_folder(ui);
     });
     add_win_action(win, ui, "servidor", ask_server);
-    add_win_action(win, ui, "trocar-projeto", trocar_projeto);
+    add_win_action(win, ui, "trocar-projeto", |ui| trocar_projeto(ui, false));
     add_win_action(win, ui, "recentes", navegar::recentes);
     add_win_action(
         win,
@@ -290,9 +275,8 @@ pub(crate) fn install_menubar(
         "servidores-anteriores",
         navegar::servidores_anteriores,
     );
-    add_win_action(win, ui, "novo-projeto-remoto", trocar_projeto);
-    add_win_action(win, ui, "sincronizacao", sincronizacao::show)
-        .set_enabled(ui.borrow().files.is_remote());
+    add_win_action(win, ui, "novo-projeto-remoto", |ui| trocar_projeto(ui, true));
+    add_win_action(win, ui, "sincronizacao", sincronizacao::show);
     add_win_action(win, ui, "buscar-projeto", buscar_no_projeto);
     add_win_action(win, ui, "repl", mostrar_repl);
     add_win_action(win, ui, "ver-fonte-executada", inspect_execution_source);
@@ -345,28 +329,6 @@ pub(crate) fn install_menubar(
         },
     );
     restore_panel_visibility(win, ui);
-    {
-        let dark = ui.borrow().prefs.dark;
-        let initial = if dark { "escuro" } else { "claro" };
-        let action = gio::SimpleAction::new_stateful(
-            "tema",
-            Some(gtk::glib::VariantTy::STRING),
-            &initial.to_variant(),
-        );
-        let ui = Rc::clone(ui);
-        action.connect_change_state(move |a, value| {
-            let Some(value) = value else { return };
-            if a.state().as_ref() == Some(value) {
-                return;
-            }
-            a.set_state(value);
-            set_dark(&ui, value.str() == Some("escuro"));
-        });
-        win.add_action(&action);
-    }
-
-    projetos_menu::install(ui);
-    menu_teclado::install(win);
 }
 
 /// Like `add_shortcut`, but `f` returning false lets the key through.

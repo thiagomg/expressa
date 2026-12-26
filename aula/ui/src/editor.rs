@@ -982,7 +982,9 @@ pub(crate) fn refresh_title(ui: &UiRc) {
         .collect::<Vec<_>>()
         .join(" — ");
     u.window.set_title(Some(&title));
-    set_action_enabled(&u.window, "sincronizacao", u.files.is_remote());
+    for action in ["trocar-projeto", "novo-projeto-remoto", "sincronizacao"] {
+        set_action_enabled(&u.window, action, u.files.is_remote());
+    }
 }
 
 pub(crate) fn refresh_diag_label(ui: &UiRc) {
@@ -1058,12 +1060,7 @@ pub(crate) fn theme_scheme(ui: &UiRc) -> (bool, Option<sourceview5::StyleScheme>
 
 pub(crate) fn apply_theme(ui: &UiRc) {
     let (dark, scheme) = theme_scheme(ui);
-    let win = {
-        let u = ui.borrow();
-        u.theme_css.apply(dark);
-        u.window.clone()
-    };
-    set_action_state_str(&win, "tema", if dark { "escuro" } else { "claro" });
+    ui.borrow().theme_css.apply(dark);
     for d in all_docs(ui) {
         d.set_theme(scheme.as_ref(), dark);
     }
@@ -1071,19 +1068,6 @@ pub(crate) fn apply_theme(ui: &UiRc) {
         viewer.doc.set_theme(scheme.as_ref(), dark);
     }
     ui.borrow().execucao.console.set_dark(dark);
-}
-
-pub(crate) fn popdown_popovers(widget: &impl IsA<gtk::Widget>) {
-    let widget = widget.as_ref();
-    if let Ok(p) = widget.clone().downcast::<gtk::Popover>() {
-        p.popdown();
-    }
-    let mut child = widget.first_child();
-    while let Some(c) = child {
-        let next = c.next_sibling();
-        popdown_popovers(&c);
-        child = next;
-    }
 }
 
 pub(crate) fn set_dark(ui: &UiRc, dark: bool) {
@@ -1095,8 +1079,6 @@ pub(crate) fn set_dark(ui: &UiRc, dark: bool) {
         u.prefs.dark = dark;
         u.prefs.save();
     }
-    let win = ui.borrow().window.clone();
-    popdown_popovers(&win);
     apply_theme(ui);
 }
 // ── Search (current tab) ───────────────────────────────────────────────────
