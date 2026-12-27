@@ -240,6 +240,15 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Scrollable;
 }
 
+// The extra three lines are editing space. They shouldn't push the first
+// line off screen when the entire buffer fits in the viewport.
+pub(crate) fn text_fits(view: &gtk::TextView) -> bool {
+    view.vadjustment().is_some_and(|a| {
+        a.page_size() > 0.0
+            && a.upper() - a.lower() <= a.page_size() + f64::from(view.bottom_margin())
+    })
+}
+
 impl EditorView {
     pub(crate) fn follow_edits(&self, buffer: &SourceBuffer) {
         let view = self.downgrade();
@@ -269,6 +278,10 @@ impl EditorView {
         let Some(adjustment) = self.vadjustment() else {
             return;
         };
+        if text_fits(self.upcast_ref()) {
+            adjustment.set_value(adjustment.lower());
+            return;
+        }
         let buffer = self.buffer();
         let cursor = buffer.iter_at_mark(&buffer.get_insert());
         let (line_top, line_height) = self.line_yrange(&cursor);

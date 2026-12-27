@@ -59,9 +59,6 @@ pub fn diagnose(text: &str) -> Option<Diag> {
     })
 }
 
-/// Named mark `scroll_to_mark` follows. Reused so pauses do not pile up marks.
-const SCROLL_MARK: &str = "aula-scroll";
-
 pub struct Doc {
     /// Project-relative path; `None` until the first save.
     pub path: RefCell<Option<String>>,
@@ -247,6 +244,13 @@ impl Doc {
         ] {
             table.add(t);
         }
+        // Populate the buffer before the view creates its scroll anchors.
+        buffer.begin_irreversible_action();
+        buffer.set_text(text);
+        buffer.end_irreversible_action();
+        buffer.set_modified(false);
+        buffer.place_cursor(&buffer.start_iter());
+
         let view = glib::Object::builder::<crate::editing::EditorView>()
             .property("buffer", &buffer)
             .property("monospace", true)
@@ -306,12 +310,6 @@ impl Doc {
         crate::indent::attach_electric(&buffer);
         crate::pares::attach(&buffer);
         view.follow_edits(&buffer);
-        // Loading the file is not an undo step, and it is the saved state.
-        buffer.begin_irreversible_action();
-        buffer.set_text(text);
-        buffer.end_irreversible_action();
-        buffer.set_modified(false);
-        buffer.place_cursor(&buffer.start_iter());
 
         let search = SearchContext::new(&buffer, Some(search_settings));
         search.set_highlight(true);
@@ -489,24 +487,22 @@ impl Doc {
             .iter_at_line(line.saturating_sub(1) as i32)
             .unwrap_or_else(|| self.buffer.start_iter());
         self.buffer.place_cursor(&it);
-        self.scroll_iter_into_view(&it);
+        self.reveal_cursor();
     }
 
-    /// Bring `iter` on screen.
-    ///
-    /// `scroll_to_iter` reads the line's cached y and returns. On Windows that
-    /// cache is filled a page at a time, so one call stops short and the
-    /// breakpoint the debugger just hit is left off screen. `scroll_to_mark`
-    /// asks again once the heights exist.
-    fn scroll_iter_into_view(&self, iter: &gtk::TextIter) {
-        if self.buffer.mark(SCROLL_MARK).is_some() {
-            self.buffer.move_mark_by_name(SCROLL_MARK, iter);
-        } else {
-            self.buffer.create_mark(Some(SCROLL_MARK), iter, true);
-        }
-        if let Some(mark) = self.buffer.mark(SCROLL_MARK) {
-            self.view.scroll_to_mark(&mark, 0.0, true, 0.0, 0.25);
-        }
+    fn reveal_cursor(&self) {
+        // During session restoration GTK may still be measuring the new tab.
+        // Run after text layout, using the current cursor rather than saving
+        // a separate target that could outlive a subsequent navigation.
+        let view = self.view.downgrade();
+        glib::idle_add_local_full(glib::Priority::LOW, move || {
+            if let Some(view) = view.upgrade() {
+                let mark = view.buffer().get_insert();
+                let align = !crate::editing::text_fits(view.upcast_ref());
+                view.scroll_to_mark(&mark, 0.0, align, 0.0, 0.25);
+            }
+            glib::ControlFlow::Break
+        });
     }
 
     // ── Breakpoints ────────────────────────────────────────────────────────
@@ -613,7 +609,7 @@ impl Doc {
         };
         self.buffer.apply_tag(tag, &a, &b);
         self.buffer.place_cursor(&a);
-        self.scroll_iter_into_view(&a);
+        self.reveal_cursor();
     }
 
     pub fn clear_debug_line(&self) {

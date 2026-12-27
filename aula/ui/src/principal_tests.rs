@@ -320,3 +320,87 @@ fn editor_toast_preserves_focus_status_and_console_space() {
         dispose(&ui);
     });
 }
+
+#[test]
+fn long_tabs_open_at_the_top_and_allow_navigation_after_restoring_a_line() {
+    gtk_test::run_isolated(|| {
+        let (ui, dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.set_default_size(1050, 680);
+        win.present();
+        spin_until(|| ui.borrow().notebook.height() > 0);
+        let text = "escreva(123)\n".repeat(500);
+        std::fs::write(dir.path().join("longo.lep"), &text).unwrap();
+        open_path(&ui, "longo.lep");
+        spin_until(|| current_doc(&ui).is_some());
+        let doc = current_doc(&ui).unwrap();
+        let adjustment = doc.view.vadjustment().unwrap();
+        spin_until(|| doc.view.height() > 0 && adjustment.upper() > adjustment.page_size());
+        assert_eq!(doc.cursor().line(), 0);
+        assert!(doc.view.visible_rect().y() <= 0);
+
+        // Session restoration requests a line before the new page has a size.
+        let restored = open_doc(&ui, None, &text);
+        restored.goto_line(500);
+        let view = &restored.view;
+        let visible = |line| {
+            let rect = view.visible_rect();
+            let (top, height) = view.line_yrange(&restored.buffer.iter_at_line(line).unwrap());
+            height > 0 && top >= rect.y() && top + height <= rect.y() + rect.height()
+        };
+        spin_until(|| visible(499));
+        view.emit_move_cursor(gtk::MovementStep::BufferEnds, -1, false);
+        spin_until(|| restored.cursor().line() == 0 && visible(0));
+
+        // Scrolling by hand must not move the caret or snap back to it.
+        restored.goto_line(500);
+        let adjustment = view.vadjustment().unwrap();
+        spin_until(|| adjustment.value() >= adjustment.upper() - adjustment.page_size());
+        adjustment.set_value(adjustment.lower());
+        spin_until(|| visible(0));
+        assert_eq!(restored.cursor().line(), 499);
+        switch_to(&ui, &doc);
+        spin_until(|| doc.view.is_mapped());
+        assert!(doc.view.visible_rect().y() <= 0);
+        dispose(&ui);
+    });
+}
+
+#[test]
+fn short_tab_keeps_the_first_line_visible_with_the_cursor_at_the_end() {
+    gtk_test::run_isolated(|| {
+        let (ui, _dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.set_default_size(1050, 680);
+        win.present();
+        let doc = open_doc(&ui, None, "a\nb\nc\nd\ne");
+        let view = &doc.view;
+        spin_until(|| view.height() > 0 && view.has_focus());
+        let divider = control::<gtk::Paned>(win.upcast_ref(), "divisor_editor");
+        let (y, h) = view.line_yrange(&doc.buffer.end_iter());
+        let needed = view.top_margin() + y + h;
+        divider.set_position(divider.position() - view.height() + needed + h);
+        spin_until(|| view.height() >= needed && view.height() < needed + view.bottom_margin());
+
+        // Reopen at the last line before the new page is allocated.
+        let doc = open_doc(&ui, None, "a\nb\nc\nd\ne");
+        let view = &doc.view;
+        doc.goto_line(5);
+        spin_until(|| view.height() > 0 && view.has_focus());
+
+        // Allow GTK's animated scroll to finish before checking both edges.
+        let check = || {
+            let end = std::time::Instant::now() + std::time::Duration::from_millis(350);
+            spin_until(|| std::time::Instant::now() >= end);
+            assert_eq!(doc.cursor().line(), 4);
+            let rect = view.visible_rect();
+            assert!(rect.y() <= 0 && rect.y() + rect.height() >= y + h);
+        };
+        check();
+        view.emit_move_cursor(gtk::MovementStep::BufferEnds, -1, false);
+        spin_until(|| doc.cursor().line() == 0);
+        view.emit_move_cursor(gtk::MovementStep::BufferEnds, 1, false);
+        check();
+        dispose(&ui);
+    });
+}
