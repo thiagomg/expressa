@@ -51,7 +51,7 @@ pub(crate) fn mostrar(ui: &UiRc) {
     let buffer = sourceview5::Buffer::new(None::<&gtk::TextTagTable>);
     buffer.set_language(u.languages.language("expressa").as_ref());
     buffer.set_style_scheme(crate::theme_scheme(ui).1.as_ref());
-    buffer.set_text("tokens = funcao()\ninicio\n    escreva(\"Olá! 0O 1Il\")\nfim");
+    buffer.set_text("tokens = função()\ninício\n    escreva(\"Olá, meus amigos!\")\nfim");
     let preview = sourceview5::View::with_buffer(&buffer);
     preview.set_editable(false);
     preview.set_cursor_visible(false);

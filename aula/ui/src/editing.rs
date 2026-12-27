@@ -178,6 +178,7 @@ mod imp {
     #[derive(Default)]
     pub struct EditorView {
         pub(super) cursor_scroll_pending: Cell<bool>,
+        initial_layout_done: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -197,6 +198,15 @@ mod imp {
                 view.set_bottom_margin(padding);
             }
             self.parent_size_allocate(width, height, baseline);
+            // The scroll range only exists after allocation. Align a new file
+            // once, preserving restored positions and later manual scrolling.
+            if height > 0
+                && !self.initial_layout_done.replace(true)
+                && view.buffer().cursor_position() == 0
+                && let Some(adjustment) = view.vadjustment()
+            {
+                adjustment.set_value(adjustment.lower());
+            }
         }
     }
     impl ViewImpl for EditorView {}

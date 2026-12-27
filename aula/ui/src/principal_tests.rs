@@ -404,3 +404,38 @@ fn short_tab_keeps_the_first_line_visible_with_the_cursor_at_the_end() {
         dispose(&ui);
     });
 }
+
+#[test]
+fn first_layout_aligns_line_one_without_resetting_manual_scroll_on_tab_switch() {
+    gtk_test::run_isolated(|| {
+        let (ui, _dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.set_default_size(920, 680);
+        win.present();
+        spin_until(|| ui.borrow().notebook.height() > 0);
+
+        let text = "escreva(1)\n".repeat(60);
+        let doc = open_doc(&ui, None, &text);
+        let view = &doc.view;
+        let adjustment = view.vadjustment().unwrap();
+        // Simulate a stale offset that clips the first three pixels of line one.
+        let injected = Rc::new(std::cell::Cell::new(false));
+        let flag = Rc::clone(&injected);
+        let offset = f64::from(view.top_margin() + 3);
+        adjustment.connect_changed(move |a| {
+            if a.page_size() > 0.0 && a.upper() > a.page_size() + offset && !flag.replace(true) {
+                a.set_value(offset);
+            }
+        });
+        spin_until(|| injected.get() && view.height() > 0);
+        assert_eq!(view.visible_rect().y(), -view.top_margin());
+
+        adjustment.set_value(offset);
+        let other = open_doc(&ui, None, &text);
+        spin_until(|| other.view.height() > 0);
+        switch_to(&ui, &doc);
+        spin_until(|| view.is_mapped());
+        assert_eq!(adjustment.value(), offset);
+        dispose(&ui);
+    });
+}
