@@ -198,14 +198,19 @@ mod imp {
                 view.set_bottom_margin(padding);
             }
             self.parent_size_allocate(width, height, baseline);
-            // The scroll range only exists after allocation. Align a new file
-            // once, preserving restored positions and later manual scrolling.
+            // Hidden tabs can receive navigation requests before they have a
+            // viewport. Use the latest cursor once GTK has a real scroll range.
             if height > 0
-                && !self.initial_layout_done.replace(true)
-                && view.buffer().cursor_position() == 0
-                && let Some(adjustment) = view.vadjustment()
+                && !self.initial_layout_done.get()
+                && let Some(a) = view.vadjustment()
+                && a.page_size() > 0.0
             {
-                adjustment.set_value(adjustment.lower());
+                self.initial_layout_done.set(true);
+                if view.buffer().cursor_position() == 0 {
+                    a.set_value(a.lower());
+                } else {
+                    reveal_cursor(view.upcast_ref());
+                }
             }
         }
     }
@@ -252,11 +257,29 @@ glib::wrapper! {
 
 // The extra three lines are editing space. They shouldn't push the first
 // line off screen when the entire buffer fits in the viewport.
-pub(crate) fn text_fits(view: &gtk::TextView) -> bool {
-    view.vadjustment().is_some_and(|a| {
-        a.page_size() > 0.0
-            && a.upper() - a.lower() <= a.page_size() + f64::from(view.bottom_margin())
-    })
+fn text_fits(view: &sourceview5::View, a: &gtk::Adjustment) -> bool {
+    a.page_size() > 0.0 && a.upper() - a.lower() <= a.page_size() + f64::from(view.bottom_margin())
+}
+
+pub(crate) fn reveal_cursor(view: &sourceview5::View) {
+    // The first allocation handles requests made while restoring hidden tabs.
+    if view.height() <= 0 {
+        return;
+    }
+    // Let GTK validate line heights before choosing the alignment.
+    let view = view.downgrade();
+    glib::idle_add_local_full(glib::Priority::LOW, move || {
+        if let Some(view) = view.upgrade()
+            && let Some(a) = view.vadjustment()
+        {
+            let align = !text_fits(&view, &a);
+            if !align {
+                a.set_value(a.lower());
+            }
+            view.scroll_to_mark(&view.buffer().get_insert(), 0.0, align, 0.0, 0.25);
+        }
+        glib::ControlFlow::Break
+    });
 }
 
 impl EditorView {
@@ -288,7 +311,7 @@ impl EditorView {
         let Some(adjustment) = self.vadjustment() else {
             return;
         };
-        if text_fits(self.upcast_ref()) {
+        if text_fits(self.upcast_ref(), &adjustment) {
             adjustment.set_value(adjustment.lower());
             return;
         }

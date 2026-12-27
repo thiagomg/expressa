@@ -386,6 +386,12 @@ fn short_tab_keeps_the_first_line_visible_with_the_cursor_at_the_end() {
         let doc = open_doc(&ui, None, "a\nb\nc\nd\ne");
         let view = &doc.view;
         doc.goto_line(5);
+        // Restore another tab before GTK allocates the first one.
+        let other = open_doc(&ui, None, "other");
+        spin_until(|| other.view.height() > 0);
+        let ready = std::time::Instant::now() + std::time::Duration::from_millis(100);
+        spin_until(|| std::time::Instant::now() >= ready);
+        switch_to(&ui, &doc);
         spin_until(|| view.height() > 0 && view.has_focus());
 
         // Allow GTK's animated scroll to finish before checking both edges.
@@ -394,7 +400,8 @@ fn short_tab_keeps_the_first_line_visible_with_the_cursor_at_the_end() {
             spin_until(|| std::time::Instant::now() >= end);
             assert_eq!(doc.cursor().line(), 4);
             let rect = view.visible_rect();
-            assert!(rect.y() <= 0 && rect.y() + rect.height() >= y + h);
+            assert_eq!(rect.y(), -view.top_margin());
+            assert!(rect.y() + rect.height() >= y + h);
         };
         check();
         view.emit_move_cursor(gtk::MovementStep::BufferEnds, -1, false);

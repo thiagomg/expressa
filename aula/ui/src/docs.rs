@@ -487,22 +487,7 @@ impl Doc {
             .iter_at_line(line.saturating_sub(1) as i32)
             .unwrap_or_else(|| self.buffer.start_iter());
         self.buffer.place_cursor(&it);
-        self.reveal_cursor();
-    }
-
-    fn reveal_cursor(&self) {
-        // During session restoration GTK may still be measuring the new tab.
-        // Run after text layout, using the current cursor rather than saving
-        // a separate target that could outlive a subsequent navigation.
-        let view = self.view.downgrade();
-        glib::idle_add_local_full(glib::Priority::LOW, move || {
-            if let Some(view) = view.upgrade() {
-                let mark = view.buffer().get_insert();
-                let align = !crate::editing::text_fits(view.upcast_ref());
-                view.scroll_to_mark(&mark, 0.0, align, 0.0, 0.25);
-            }
-            glib::ControlFlow::Break
-        });
+        crate::editing::reveal_cursor(&self.view);
     }
 
     // ── Breakpoints ────────────────────────────────────────────────────────
@@ -609,7 +594,7 @@ impl Doc {
         };
         self.buffer.apply_tag(tag, &a, &b);
         self.buffer.place_cursor(&a);
-        self.reveal_cursor();
+        crate::editing::reveal_cursor(&self.view);
     }
 
     pub fn clear_debug_line(&self) {
