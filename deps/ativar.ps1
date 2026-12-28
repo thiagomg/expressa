@@ -1,13 +1,11 @@
 # Coloca no processo atual o GTK 4, o GtkSourceView 5 e o protoc que estão em deps/.
-# Dot-source na raiz do repositório. Não chame com `&`: assim as variáveis somem
-# quando o script termina.
+# Execute na raiz do repositório antes de compilar a interface com Cargo.
 #
 # O PowerShell vem com execução de script desligada. Neste processo:
 #   Set-ExecutionPolicy -Scope Process Bypass
 #   . .\deps\ativar.ps1
 #
-# Nesta máquina o .cargo/config.toml já aponta o Cargo para deps/, então
-# `cargo build` não precisa deste script. Para executar a interface, ative o PATH.
+# empacotar.ps1 ativa estas dependências automaticamente.
 #
 # O binário do GTK precisa continuar no PATH enquanto a IDE estiver aberta:
 # o Windows carrega gtk-4-1.dll e gtksourceview-5-0.dll de deps/gtk/bin, e o

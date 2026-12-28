@@ -45,6 +45,8 @@ mod pares;
 mod pendencias;
 mod pendencias_ui;
 mod prefs;
+#[path = "../../tema.rs"]
+mod tema;
 mod preferencias;
 #[cfg(test)]
 mod principal_tests;

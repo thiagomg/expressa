@@ -1046,21 +1046,13 @@ pub(crate) fn zoom(ui: &UiRc, step: i32) {
 pub(crate) fn theme_scheme(ui: &UiRc) -> (bool, Option<sourceview5::StyleScheme>) {
     let u = ui.borrow();
     let dark = u.prefs.dark;
-    let ids: &[&str] = if dark {
-        &["expressa-aula-dark", "Adwaita-dark", "classic-dark"]
-    } else {
-        &["expressa-aula", "Adwaita", "classic"]
-    };
+    let ids = crate::tema::esquemas(dark);
     (dark, ids.iter().find_map(|id| u.schemes.scheme(id)))
 }
 
 pub(crate) fn apply_theme(ui: &UiRc) {
     let (dark, scheme) = theme_scheme(ui);
-    adw::StyleManager::default().set_color_scheme(if dark {
-        adw::ColorScheme::ForceDark
-    } else {
-        adw::ColorScheme::ForceLight
-    });
+    crate::tema::aplicar(dark);
     for d in all_docs(ui) {
         d.set_theme(scheme.as_ref(), dark);
     }

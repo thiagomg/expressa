@@ -94,17 +94,12 @@ impl Default for Prefs {
     }
 }
 
-fn path() -> PathBuf {
-    gtk::glib::user_config_dir()
-        .join("expressa-aula")
-        .join("prefs")
-}
-
 impl Prefs {
     pub fn parse(text: &str) -> Self {
         // Profiles written before panel preferences existed showed arguments.
         let mut p = Self {
             mostrar_argumentos: !text.trim().is_empty(),
+            dark: crate::tema::escuro(text),
             ..Self::default()
         };
         for line in text.lines() {
@@ -118,7 +113,6 @@ impl Prefs {
                         p.font_size = n.clamp(MIN_FONT, MAX_FONT);
                     }
                 }
-                "tema" => p.dark = v.trim() == "escuro",
                 "exemplos_perguntados" => p.exemplos_perguntados = v.trim() == "true",
                 "mostrar_argumentos" | "mostrar_painel" | "mostrar_inferior" => {
                     if let Ok(visible) = v.trim().parse::<bool>() {
@@ -182,7 +176,7 @@ impl Prefs {
     }
 
     pub fn load() -> Self {
-        let target = path();
+        let target = crate::tema::caminho();
         let mut prefs = std::fs::read_to_string(&target)
             .map(|t| Self::parse(&t))
             .unwrap_or_default();

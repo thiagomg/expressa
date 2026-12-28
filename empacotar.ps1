@@ -14,6 +14,7 @@
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 Set-Location $root
+& (Join-Path $root "deps\ativar.ps1")
 
 $gtk = Join-Path $root "deps\gtk"
 $profile = if ($env:CARGO_PROFILE) { $env:CARGO_PROFILE } else { "release" }

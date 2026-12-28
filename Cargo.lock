@@ -427,6 +427,7 @@ version = "0.6.0"
 dependencies = [
  "cc",
  "gtk4",
+ "libadwaita",
  "sourceview5",
  "winresource",
 ]
