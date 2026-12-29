@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::{ApplicationWindow, Button, Entry, FlowBox, Label, Revealer, TreeStore, TreeView};
@@ -30,12 +29,13 @@ pub(crate) const DEFAULT_URL: &str = "http://127.0.0.1:50051";
 
 /// A program running or being debugged.
 pub(crate) struct Run {
+    pub(crate) debug: bool,
     pub(crate) stopping: bool,
     pub(crate) debug_cmd: std::sync::mpsc::Sender<String>,
     pub(crate) paused: Option<(String, u32, bool)>,
 }
 
-/// IDE bar shown while a program is running (Rodar or Depurar).
+/// Debug toolbar and the compact stop control used by regular runs.
 pub(crate) struct BarraExec {
     pub(crate) caixa: FlowBox,
     pub(crate) estado: Label,
@@ -44,6 +44,7 @@ pub(crate) struct BarraExec {
     pub(crate) entrar: Button,
     pub(crate) sair: Button,
     pub(crate) parar: Button,
+    pub(crate) parar_execucao: Button,
 }
 
 /// Only needed while wiring the window. Ui retains the live widgets.
@@ -69,6 +70,7 @@ impl Principal {
             entrar: self.get("entrar"),
             sair: self.get("sair"),
             parar: self.get("parar"),
+            parar_execucao: self.get("parar_execucao"),
         }
     }
 }
@@ -105,9 +107,6 @@ pub(crate) struct Ui {
     pub(crate) file_operations: HashMap<String, u64>,
     pub(crate) next_file_operation: u64,
     pub(crate) navigation_epoch: u64,
-    pub(crate) listing_epoch: u64,
-    pub(crate) remote_menu: gio::Menu,
-    pub(crate) projects_menu: gio::Menu,
     pub(crate) files: Files,
     /// Folder name locally, student name on a remote server.
     pub(crate) project: String,
@@ -126,9 +125,12 @@ pub(crate) struct Ui {
     pub(crate) replace_entry: Entry,
     pub(crate) search_revealer: Revealer,
     pub(crate) status: Label,
+    pub(crate) avisos_editor: adw::ToastOverlay,
+    pub(crate) aviso_editor: adw::Toast,
     pub(crate) cursor_pos: Label,
     pub(crate) diag_label: Label,
     pub(crate) window: ApplicationWindow,
+    pub(crate) window_title: adw::WindowTitle,
     /// Kept alive so GtkSourceView does not drop the Expressa language spec.
     pub(crate) languages: LanguageManager,
     pub(crate) schemes: StyleSchemeManager,

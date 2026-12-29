@@ -23,8 +23,8 @@ if [[ ! "$MACOSX_DEPLOYMENT_TARGET" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
 fi
 
 if [[ ! -x "$PKG_CONFIG" || ! -x "$PROTOC" ]] ||
-  ! "$PKG_CONFIG" --exists 'gtk4 >= 4.10' 'gtksourceview-5 >= 5.4'; then
-  echo "Expressa Aula needs pkg-config, protoc, GTK 4.10+, and GtkSourceView 5.4+ in $prefix." >&2
+  ! "$PKG_CONFIG" --exists 'gtk4 >= 4.10' 'libadwaita-1 >= 1.4' 'gtksourceview-5 >= 5.4'; then
+  echo "Expressa Aula needs pkg-config, protoc, GTK 4.10+, libadwaita 1.4+, and GtkSourceView 5.4+ in $prefix." >&2
   echo "For a local build, run mise exec -- pixi run package-macos." >&2
   exit 1
 fi

@@ -66,13 +66,18 @@ O Pixi instala as dependências nativas em `.pixi/`. Abra
 do ambiente Pixi no caminho em que foram instaladas. Mantenha a pasta `.pixi/`
 nesse local.
 
+Em uma sessão gráfica, execute `mise exec -- pixi run --locked test-macos`
+para testar a Aula com o GTK na thread principal exigida pelo AppKit.
+Depois de gerar o aplicativo, execute `packaging/macos/smoke-ui.sh` para
+verificar a assinatura, os recursos e a abertura de uma cópia temporária.
+
 Para gerar um aplicativo independente do ambiente de compilação, instale o
 [MacPorts](https://www.macports.org/install.php) para a sua versão do macOS e
 execute:
 
 ```sh
 sudo /opt/local/bin/port install cairo +quartz -x11 pango +quartz -x11 \
-  gtk4 +quartz -x11 gtksourceview5 +quartz -x11 pkgconfig protobuf3-cpp dylibbundler
+  gtk4 +quartz -x11 libadwaita gtksourceview5 +quartz -x11 pkgconfig protobuf3-cpp dylibbundler
 ./build-macos.sh --aula
 ```
 

@@ -72,8 +72,8 @@ install -m0644 "$SRC/packaging/deb/copyright" "$ROOT/usr/share/doc/$PKG_NAME/cop
 } | gzip -9n > "$ROOT/usr/share/doc/$PKG_NAME/changelog.Debian.gz"
 
 # Shared-library Depends from all binaries.
-WORK="$(mktemp -d)"
-mkdir -p "$WORK/debian"
+WORK="$STAGE/metadata"
+mkdir -p "$WORK/debian" "$ROOT/DEBIAN"
 cat > "$WORK/debian/control" <<EOF
 Source: ${PKG_NAME}
 Section: devel
@@ -83,34 +83,7 @@ Standards-Version: 4.6.2
 
 Package: ${PKG_NAME}
 Architecture: ${ARCH}
-Depends: \${shlibs:Depends}
-Description: linguagem Expressa e editor Aula
-EOF
-(
-    cd "$WORK"
-    dpkg-shlibdeps -Tdebian/substvars \
-        "$ROOT/usr/bin/expressa" \
-        "$ROOT/usr/bin/lep-exec" \
-        "$ROOT/usr/bin/expressa-grafico" \
-        "$ROOT/usr/bin/expressa-aula" \
-        "$ROOT/usr/bin/expressa-aula-server" \
-        "$ROOT/usr/bin/expressa-tutorial"
-)
-SHLIBS="$(sed -n 's/^shlibs:Depends=//p' "$WORK/debian/substvars")"
-rm -rf "$WORK"
-
-SIZE="$(du -sk "$ROOT" | awk '{print $1}')"
-
-mkdir -p "$ROOT/DEBIAN"
-cat > "$ROOT/DEBIAN/control" <<EOF
-Package: ${PKG_NAME}
-Version: ${DEB_VER}
-Section: devel
-Priority: optional
-Architecture: ${ARCH}
-Maintainer: Thiago Massari Guedes <expressa@localhost>
-Installed-Size: ${SIZE}
-Depends: ${SHLIBS}
+Depends: \${shlibs:Depends}, libadwaita-1-0 (>= 1.4), libgtk-4-1 (>= 4.10)
 Description: linguagem Expressa e editor Aula
  Expressa é uma linguagem de programação em português brasileiro.
  Este pacote instala o interpretador (expressa), o runner de .lepc
@@ -119,6 +92,20 @@ Description: linguagem Expressa e editor Aula
  (expressa-tutorial) e o servidor
  de arquivos da sala.
 EOF
+(
+    cd "$WORK"
+    gzip -dc "$ROOT/usr/share/doc/$PKG_NAME/changelog.Debian.gz" > debian/changelog
+    dpkg-shlibdeps -Tdebian/substvars \
+        "$ROOT/usr/bin/expressa" \
+        "$ROOT/usr/bin/lep-exec" \
+        "$ROOT/usr/bin/expressa-grafico" \
+        "$ROOT/usr/bin/expressa-aula" \
+        "$ROOT/usr/bin/expressa-aula-server" \
+        "$ROOT/usr/bin/expressa-tutorial"
+    # GtkBuilder types are loaded by name. Merge their minimum versions with
+    # the dependencies detected from linked symbols, keeping stricter bounds.
+    dpkg-gencontrol -P"$ROOT"
+)
 
 install -m0755 "$SRC/packaging/deb/postinst" "$ROOT/DEBIAN/postinst"
 cat > "$ROOT/DEBIAN/postrm" <<'EOF'

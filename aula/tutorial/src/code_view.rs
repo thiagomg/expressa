@@ -23,7 +23,7 @@ struct LinhaVisivel {
 mod imp {
     use super::*;
     use gtk::subclass::prelude::*;
-    use gtk::{Snapshot, TextViewLayer, gdk, graphene};
+    use gtk::{Snapshot, TextViewLayer, graphene};
 
     #[derive(Default)]
     pub struct CodeView {
@@ -85,7 +85,9 @@ mod imp {
                 return;
             }
             let padding = 4;
-            let cor = gdk::RGBA::new(0.93, 0.93, 0.93, 1.0);
+            let Some(cor) = tag.background_rgba() else {
+                return;
+            };
             let (mut iter, _) = view.line_at_y(visible.y() - padding);
 
             // One rectangle per fence also covers blank lines without changing the buffer text.

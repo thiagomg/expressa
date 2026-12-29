@@ -36,7 +36,8 @@ mod identidade;
 mod indent;
 mod janela_graf;
 mod lang;
-mod menu_teclado;
+#[cfg(test)]
+mod menu_contract_tests;
 mod navegar;
 mod operations;
 mod painel_repl;
@@ -44,11 +45,12 @@ mod pares;
 mod pendencias;
 mod pendencias_ui;
 mod prefs;
+#[path = "../../tema.rs"]
+mod tema;
 mod preferencias;
 #[cfg(test)]
 mod principal_tests;
 mod projeto;
-mod projetos_menu;
 mod recuperacao;
 mod recursos;
 #[cfg(test)]
@@ -109,7 +111,7 @@ fn main() {
     prepare_runtime_prefix();
     prefer_software_renderer_on_old_cpus();
     rpc::install_signal_handlers();
-    let app = Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder().application_id(APP_ID).build();
     if atalhos::MACOS {
         // The native application menu and Dock forward Quit to app.quit.
         let quit = gtk::gio::SimpleAction::new("quit", None);
@@ -128,7 +130,7 @@ fn main() {
     }
     let prefs = Prefs::load();
     app.connect_activate(move |app| {
-        build_ui_with_prefs(app, true, prefs.clone());
+        build_ui_with_prefs(app.upcast_ref(), true, prefs.clone());
     });
     app.run();
     if !background::persistence().flush(std::time::Duration::from_secs(3)) {
@@ -205,13 +207,11 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     }
 
     let theme_css = ThemeCss::install();
-    theme_css.apply(prefs.dark);
     theme_css.apply_font(&prefs);
 
     let layout = Principal::load();
     let win: ApplicationWindow = layout.get("janela");
     win.set_application(Some(app));
-    win.set_title(Some(APP_TITLE));
     let project_path: Label = layout.get("caminho");
     if !prefs.pasta.is_empty() {
         let path = expand_tilde(&prefs.pasta);
@@ -251,7 +251,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     graficos.set_application(app);
     let telas_graf = janela_graf::Painel::new();
 
-    let (menubar, remote_menu) = load_menubar();
+    let menubar = load_menubar();
     let ui: UiRc = Rc::new(RefCell::new(Ui {
         depuracao: Depuracao {
             watches: Vec::new(),
@@ -278,9 +278,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         file_operations: HashMap::new(),
         next_file_operation: 0,
         navigation_epoch: 0,
-        listing_epoch: 0,
-        remote_menu,
-        projects_menu: gio::Menu::new(),
         files: Files::None,
         project: String::new(),
         project_path,
@@ -296,9 +293,12 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         replace_entry: layout.get("substituir"),
         search_revealer: layout.get("busca"),
         status: layout.get("status"),
+        avisos_editor: layout.get("avisos_editor"),
+        aviso_editor: adw::Toast::builder().use_markup(false).timeout(2).build(),
         cursor_pos: layout.get("cursor"),
         diag_label: layout.get("diagnostico"),
         window: win.clone(),
+        window_title: layout.get("titulo_janela"),
         languages,
         schemes,
         prefs,
@@ -326,10 +326,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     let busca = busca_projeto::PainelBusca::new(&ui);
     ui.borrow_mut().busca = Some(busca);
 
-    let btn_smaller: Button = layout.get("letra_menor");
-    btn_smaller.set_tooltip_text(Some(&atalhos::rotulo("Letra menor (Ctrl+-)")));
-    let btn_bigger: Button = layout.get("letra_maior");
-    btn_bigger.set_tooltip_text(Some(&atalhos::rotulo("Letra maior (Ctrl+=)")));
     let args_row: GtkBox = layout.get("barra_argumentos");
 
     let file_scroll: ScrolledWindow = layout.get("arquivos");
@@ -369,18 +365,49 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         });
     }
 
+    let bar: gtk::PopoverMenuBar = layout.get("barra_menu");
+    if atalhos::MACOS {
+        app.set_menubar(Some(&menubar));
+        bar.set_visible(false);
+    } else {
+        bar.set_menu_model(Some(&menubar));
+    }
     install_menubar(
-        &menubar,
         &win,
         &ui,
-        &file_scroll,
+        &layout.get("painel_arquivos"),
         debug_panel.upcast_ref(),
         &args_row,
         &bottom,
     );
 
-    connect(&btn_smaller, &ui, |ui| zoom(ui, -1));
-    connect(&btn_bigger, &ui, |ui| zoom(ui, 1));
+    atualizacoes::instalar(&layout, startup);
+    let args = ui.borrow().execucao.args_entry.clone();
+    let indicator: Button = layout.get("argumentos_ativos");
+    args.connect_changed(glib::clone!(
+        #[weak]
+        args_row,
+        #[weak]
+        indicator,
+        move |args| {
+            indicator.set_visible(!args_row.get_visible() && !parse_run_args(&args.text()).is_empty());
+        }
+    ));
+    args_row.connect_visible_notify(glib::clone!(
+        #[weak]
+        ui,
+        move |row| {
+            if row.get_visible() {
+                indicator.set_visible(false);
+                args.grab_focus();
+            } else {
+                indicator.set_visible(!parse_run_args(&args.text()).is_empty());
+                if let Some(doc) = current_doc(&ui) {
+                    doc.view.grab_focus();
+                }
+            }
+        }
+    ));
     {
         let ui_o = Rc::clone(&ui);
         ui.borrow()
@@ -657,6 +684,7 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
         });
     }
 
+    refresh_title(&ui);
     apply_theme(&ui);
     if !startup {
         return ui;
@@ -664,7 +692,6 @@ fn build_ui_with_prefs(app: &Application, startup: bool, prefs: Prefs) -> UiRc {
     sessao::iniciar_copias(&ui);
     win.maximize();
     win.present();
-    atualizacoes::verificar(&layout);
     schedule_raise();
     {
         let ui_p = Rc::clone(&ui);

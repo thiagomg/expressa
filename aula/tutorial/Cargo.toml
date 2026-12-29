@@ -14,5 +14,6 @@ cc = "1"
 winresource = "0.1"
 
 [dependencies]
+adw = { version = "0.7", package = "libadwaita", features = ["v1_4"] }
 gtk = { version = "0.9", package = "gtk4", features = ["v4_6"] }
 sourceview5 = { version = "0.9", features = ["v5_4"] }

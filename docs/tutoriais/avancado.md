@@ -419,7 +419,7 @@ expressa docs/tutoriais/exemplos/18_argumentos.lep Ana 16
 
 A saída mostra `olá, Ana` e `idade: 16`. Sem argumentos, o programa mostra uma orientação para você executá-lo passando um nome.
 
-No expressa-aula, preencha o campo **Argumentos** antes de executar. Os valores informados ficam disponíveis na mesma lista `argumentos`.
+No expressa-aula, abra **Executar → Argumentos** (Shift+F8) e preencha o campo antes de executar. Os valores informados ficam disponíveis na mesma lista `argumentos`.
 
 Outro exemplo que usa argumentos: `../../exemplos/unix/wc.lep` conta palavras dos arquivos passados, ou linhas com `-l`.
 

@@ -10,7 +10,7 @@ license=('MIT')
 # GCC LTO objects in the bundled SDL2 archive cannot be linked by Rust's LLD.
 # Cargo's release-lto profile still applies ThinLTO to Rust code.
 options=('!lto')
-depends=('glibc' 'gcc-libs' 'gtk4' 'gtksourceview5' 'libx11'
+depends=('glibc' 'gcc-libs' 'gtk4' 'libadwaita>=1.4' 'gtksourceview5' 'libx11'
          'desktop-file-utils' 'shared-mime-info' 'gtk-update-icon-cache')
 makedepends=('glib2-devel' 'cmake' 'protobuf' 'libxcursor' 'libxext' 'libxi'
              'libxinerama' 'libxkbcommon' 'libxrandr')

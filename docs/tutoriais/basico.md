@@ -293,4 +293,4 @@ expressa exemplos/jogos/forca.lep ESCOLA
 
 Esse comando parte da pasta que contém `exemplos/`.
 
-No expressa-aula, use o campo **Argumentos** para passar a palavra ao programa.
+No expressa-aula, abra **Executar → Argumentos** (Shift+F8) para passar a palavra ao programa.

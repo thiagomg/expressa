@@ -189,33 +189,25 @@ fn preferencias_open_without_writing_and_restore_saved_font_after_restart() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("prefs");
         let flush = || assert!(background::persistence().flush(std::time::Duration::from_secs(5)));
-        let initial = Prefs {
-            config_path: Some(path.clone()),
-            dark: true,
-            font_size: 17,
-            font_family: "Unavailable Aula Test Font".into(),
-            ..Prefs::default()
-        };
+        // A profile from before the panel preferences were introduced.
+        let mut initial =
+            Prefs::parse("tema=escuro\nfonte=17\nfamilia_fonte=Unavailable Aula Test Font\n");
+        initial.config_path = Some(path.clone());
         let ui = build_ui_with_prefs(&app, false, initial.clone());
         let win = ui.borrow().window.clone();
         win.present();
-        let changes = Rc::new(std::cell::Cell::new(0));
-        let count = changes.clone();
-        win.lookup_action("tema")
-            .unwrap()
-            .connect_state_notify(move |_| count.set(count.get() + 1));
         trigger_win_action(&win, "preferencias");
         let dialog = dialog_for(&win);
         let family = control::<gtk::DropDown>(&dialog, "fonte");
         let size = control::<gtk::SpinButton>(&dialog, "tamanho");
         let dark = control::<gtk::Switch>(&dialog, "tema_escuro");
         assert!(dialog.is_modal() && dark.is_active());
+        assert!(adw::StyleManager::default().is_dark());
         assert_eq!(size.value_as_int(), 17);
         assert_eq!(selected_font(&family), "Fonte indisponível");
         assert_eq!(ui.borrow().prefs, initial);
         flush();
         assert!(!path.exists(), "opening preferences wrote a file");
-        assert_eq!(changes.get(), 0);
         for id in ["tema_escuro", "fonte", "tamanho"] {
             assert_eq!(child(&dialog, id).list_mnemonic_labels().len(), 1, "{id}");
         }
@@ -246,6 +238,7 @@ fn preferencias_open_without_writing_and_restore_saved_font_after_restart() {
         assert_eq!(selected_font(&family), chosen);
         assert_eq!(size.value_as_int(), 22);
         assert!(!control::<gtk::Switch>(&dialog, "tema_escuro").is_active());
+        assert!(!adw::StyleManager::default().is_dark());
         control::<Button>(&dialog, "restaurar").emit_clicked();
         assert_eq!(family.selected(), 0);
         assert_eq!(size.value_as_int(), prefs::DEFAULT_FONT as i32);
@@ -257,7 +250,26 @@ fn preferencias_open_without_writing_and_restore_saved_font_after_restart() {
 }
 
 #[test]
-fn preferencias_follow_the_menu_editor_and_console() {
+fn closing_preferences_from_the_menu_returns_focus_to_the_document() {
+    gtk_test::run(|| {
+        let (ui, _dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.present();
+        let doc = open_doc(&ui, None, "1");
+        // A keyboard menu activation leaves the editor without focus.
+        GtkWindowExt::set_focus(&win, None::<&gtk::Widget>);
+        trigger_win_action(&win, "preferencias");
+        dialog_for(&win).close();
+        assert_eq!(
+            GtkWindowExt::focus(&win).as_ref(),
+            Some(doc.view.upcast_ref())
+        );
+        dispose(&ui);
+    });
+}
+
+#[test]
+fn preferencias_update_preview_editor_and_console() {
     gtk_test::run(|| {
         let (ui, _dir, _app) = ui();
         let win = ui.borrow().window.clone();
@@ -272,15 +284,32 @@ fn preferencias_follow_the_menu_editor_and_console() {
         let preview = scroll.child().and_downcast::<sourceview5::View>().unwrap();
         let buffer = preview.buffer().downcast::<sourceview5::Buffer>().unwrap();
         assert!(!preview.is_editable());
+        let manager = adw::StyleManager::default();
+        let contrast = manager.is_high_contrast();
+        let current = doc.buffer.tag_table().lookup("debug-current").unwrap();
+        let current_light = current.background_rgba().unwrap();
+        ui.borrow().execucao.console.stderr("Erro de exemplo");
         let light = stderr.foreground_rgba().unwrap();
-        let theme = win.lookup_action("tema").unwrap();
-        theme.activate(Some(&"escuro".to_variant()));
+        dark.set_active(true);
         assert!(dark.is_active() && ui.borrow().prefs.dark);
+        assert_eq!(manager.color_scheme(), adw::ColorScheme::ForceDark);
+        assert!(manager.is_dark());
+        assert_eq!(manager.is_high_contrast(), contrast);
+        assert_ne!(current.background_rgba().unwrap(), current_light);
         assert_eq!(buffer.style_scheme(), theme_scheme(&ui).1);
         assert_eq!(doc.buffer.style_scheme(), buffer.style_scheme());
         assert_ne!(stderr.foreground_rgba().unwrap(), light);
         dark.set_active(false);
-        assert_eq!(theme.state(), Some("claro".to_variant()));
+        assert!(!ui.borrow().prefs.dark);
+        assert_eq!(manager.color_scheme(), adw::ColorScheme::ForceLight);
+        assert!(!manager.is_dark());
+        assert_eq!(manager.is_high_contrast(), contrast);
+        assert_eq!(current.background_rgba().unwrap(), current_light);
+        let output = console.buffer();
+        assert_eq!(
+            output.text(&output.start_iter(), &output.end_iter(), false),
+            "Erro de exemplo"
+        );
         assert_eq!(doc.buffer.style_scheme(), buffer.style_scheme());
         assert_eq!(buffer.style_scheme(), theme_scheme(&ui).1);
         assert_eq!(stderr.foreground_rgba().unwrap(), light);
@@ -461,6 +490,142 @@ fn sincronizacao_atualiza_revisa_e_libera_a_janela() {
             let weak = dialog.downgrade();
             drop(dialog);
             spin_until(|| weak.upgrade().is_none());
+            dispose(&ui);
+            ui.borrow_mut().files = Files::None;
+        });
+    });
+}
+
+#[test]
+fn remote_header_identifies_the_student_and_project() {
+    gtk_test::run_isolated(|| {
+        let (ui, dir, _app) = ui();
+        with_server(dir.path(), |rpc| {
+            {
+                let mut u = ui.borrow_mut();
+                u.files = Files::Remote {
+                    rpc,
+                    projeto: "aula-03".into(),
+                };
+                u.project = "ana".into();
+            }
+            open_doc(&ui, Some("exemplo.lep".into()), "1");
+            let header = ui.borrow().window_title.clone();
+            assert_eq!(header.title(), "exemplo.lep");
+            assert_eq!(header.subtitle(), "ana / aula-03");
+            dispose(&ui);
+        });
+    });
+}
+
+#[test]
+fn server_menu_lists_current_projects_and_focuses_creation_separately() {
+    gtk_test::run_isolated(|| {
+        let (ui, dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.present();
+        with_server(dir.path(), |rpc| {
+            rpc.create_project("ana", "b").unwrap();
+            {
+                let mut u = ui.borrow_mut();
+                u.files = Files::Remote {
+                    rpc: rpc.clone(),
+                    projeto: "b".into(),
+                };
+                u.project = "ana".into();
+            }
+            refresh_title(&ui);
+            for name in ["trocar-projeto", "novo-projeto-remoto", "sincronizacao"] {
+                assert!(win.lookup_action(name).unwrap().is_enabled(), "{name}");
+            }
+            // A project created after connecting must appear on the next request.
+            rpc.create_project("ana", "a").unwrap();
+            for action in ["trocar-projeto", "novo-projeto-remoto"] {
+                trigger_win_action(&win, action);
+                spin_until(|| {
+                    gtk::Window::list_toplevels().iter().any(|w| {
+                        w.downcast_ref::<gtk::Window>().is_some_and(|w| {
+                            w.is_visible() && w.transient_for().as_ref() == Some(win.upcast_ref())
+                        })
+                    })
+                });
+                let dialog = dialog_for(&win);
+                let list = control::<gtk::ListBox>(&dialog, "lista");
+                let selected = list.selected_row().unwrap();
+                assert_eq!(
+                    selected.child().and_downcast::<Label>().unwrap().text(),
+                    "b"
+                );
+                assert!(list.row_at_index(1).is_some());
+                let focus = GtkWindowExt::focus(&dialog).unwrap();
+                if action == "trocar-projeto" {
+                    assert_eq!(focus, selected.upcast::<gtk::Widget>());
+                } else {
+                    assert!(focus.is_ancestor(&control::<Entry>(&dialog, "novo")));
+                }
+                dialog.close();
+            }
+            dispose(&ui);
+        });
+    });
+}
+
+#[test]
+fn remote_conflict_preserves_edits_until_explicit_overwrite() {
+    gtk_test::run_isolated(|| {
+        let (ui, dir, _app) = ui();
+        let win = ui.borrow().window.clone();
+        win.present();
+        with_server(dir.path(), |rpc| {
+            rpc.create_project("ana", "aula").unwrap();
+            let files = Files::Remote {
+                rpc,
+                projeto: "aula".into(),
+            };
+            let path = "teste.lep";
+            files.create_file("ana", path, "original").unwrap();
+            {
+                let mut u = ui.borrow_mut();
+                u.files = files.clone();
+                u.project = "ana".into();
+            }
+            open_path(&ui, path);
+            spin_until(|| current_doc(&ui).is_some());
+            let doc = current_doc(&ui).unwrap();
+            assert_eq!(doc.text(), "original");
+            doc.buffer.insert_at_cursor("!");
+            let edited = doc.text();
+            let revision = doc.revision.borrow().clone().unwrap();
+            files
+                .write_file(
+                    "ana",
+                    path,
+                    "outra edição",
+                    &store::Expected::Revision(revision),
+                )
+                .unwrap();
+
+            save_doc(&ui, &doc);
+            spin_until(|| {
+                gtk::Window::list_toplevels().iter().any(|w| {
+                    w.downcast_ref::<gtk::Dialog>().is_some_and(|d| {
+                        d.is_visible() && d.transient_for().as_ref() == Some(win.upcast_ref())
+                    })
+                })
+            });
+            assert!(doc.is_dirty());
+            assert_eq!(doc.text(), edited);
+            assert_eq!(files.read_file("ana", path).unwrap(), "outra edição");
+            let alert = dialog_for(&win).downcast::<gtk::Dialog>().unwrap();
+            let overwrite = alert
+                .widget_for_response(gtk::ResponseType::Other(4))
+                .unwrap();
+            let button = overwrite.downcast::<Button>().unwrap();
+            assert_eq!(button.label().as_deref(), Some("Substituir"));
+            button.emit_clicked();
+            spin_until(|| !doc.is_dirty());
+            assert_eq!(files.read_file("ana", path).unwrap(), edited);
+            assert_eq!(doc.text(), edited);
             dispose(&ui);
             ui.borrow_mut().files = Files::None;
         });

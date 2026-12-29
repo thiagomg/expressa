@@ -144,7 +144,7 @@ jobs:
           sudo installer -pkg "$RUNNER_TEMP/$package" -target /
           sudo /opt/local/bin/port -N sync
           sudo /opt/local/bin/port -N install cairo +quartz -x11 pango +quartz -x11 \
-            gtk4 +quartz -x11 gtksourceview5 +quartz -x11 pkgconfig protobuf3-cpp dylibbundler
+            gtk4 +quartz -x11 libadwaita gtksourceview5 +quartz -x11 pkgconfig protobuf3-cpp dylibbundler
 
       - name: Build and smoke test Expressa Aula
         env:

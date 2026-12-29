@@ -139,6 +139,10 @@ impl PainelRepl {
         }
     }
 
+    pub fn set_dark(&self, dark: bool) {
+        self.imp().console.set_dark(dark);
+    }
+
     pub fn focar(&self) {
         self.imp().console.view.grab_focus();
     }

@@ -14,6 +14,7 @@
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
 Set-Location $root
+& (Join-Path $root "deps\ativar.ps1")
 
 $gtk = Join-Path $root "deps\gtk"
 $profile = if ($env:CARGO_PROFILE) { $env:CARGO_PROFILE } else { "release" }
@@ -21,8 +22,10 @@ $release = Join-Path $root "target\$profile"
 $dest = Join-Path $root "dist\expressa-aula"
 $zip = Join-Path $root "dist\expressa-aula-windows.zip"
 
-if (-not (Test-Path (Join-Path $gtk "bin\gtk-4-1.dll"))) {
-    Write-Error "Nao achei $gtk\bin\gtk-4-1.dll."
+foreach ($dll in @("gtk-4-1.dll", "adwaita-1-0.dll")) {
+    if (-not (Test-Path (Join-Path $gtk "bin\$dll"))) {
+        Write-Error "Nao achei $gtk\bin\$dll."
+    }
 }
 
 Write-Output "Compilando expressa, expressa-aula, expressa-aula-server e expressa-tutorial ($profile)..."

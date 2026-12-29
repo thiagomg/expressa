@@ -6,6 +6,8 @@ mod format;
 mod leitura;
 mod markdown;
 mod pesquisa;
+#[path = "../../tema.rs"]
+mod tema;
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -17,9 +19,8 @@ use gtk::gdk;
 use gtk::pango;
 use gtk::prelude::*;
 use gtk::{
-    Application, ApplicationWindow, Box as GtkBox, CssProvider, Label, ListBox, ListBoxRow,
-    Orientation, Paned, PolicyType, ScrolledWindow, SelectionMode, TextBuffer, TextTag,
-    TextTagTable, TextView,
+    ApplicationWindow, Box as GtkBox, CssProvider, Label, ListBox, ListBoxRow, Orientation, Paned,
+    PolicyType, ScrolledWindow, SelectionMode, TextBuffer, TextTag, TextTagTable, TextView,
 };
 
 use code_view::{CODE_BLOCK_TAG, CodeView, TABLE_SOURCE_TAG};
@@ -46,7 +47,7 @@ const LIVROS: [(&str, &str, &str); 3] = [
 const PAGINA_MANUAL: usize = 2;
 
 fn main() {
-    let app = Application::builder()
+    let app = adw::Application::builder()
         .application_id(APP_ID)
         .flags(gtk::gio::ApplicationFlags::NON_UNIQUE)
         .build();
@@ -54,7 +55,7 @@ fn main() {
     app.run();
 }
 
-fn build_ui(app: &Application) {
+fn build_ui(app: &adw::Application) {
     #[cfg(target_os = "macos")]
     {
         unsafe extern "C" {
@@ -83,6 +84,7 @@ fn build_ui(app: &Application) {
     let tabela = TextTagTable::new();
     install_tags(&tabela);
     let destaque = Rc::new(Destaque::new(tabela));
+    acompanhar_tema(app, destaque.clone(), tema::caminho());
     for (origem, (title, path, embedded)) in LIVROS.into_iter().enumerate() {
         let src = load_text(tutorial.as_deref(), path, embedded);
         let abrir = {
@@ -497,7 +499,6 @@ fn install_tags(tabela: &TextTagTable) {
     tag("code", |t| {
         t.set_family(Some("monospace"));
         t.set_scale(0.95);
-        t.set_background(Some("#ececec"));
     });
     tag(CODE_BLOCK_TAG, |t| {
         t.set_family(Some("monospace"));
@@ -523,7 +524,6 @@ fn install_tags(tabela: &TextTagTable) {
     });
     tag("link", |t| {
         t.set_underline(pango::Underline::Single);
-        t.set_foreground(Some("#1a5fb4"));
     });
     tag("hr", |t| {
         t.set_pixels_above_lines(8);
@@ -531,37 +531,73 @@ fn install_tags(tabela: &TextTagTable) {
     });
 }
 
+fn acompanhar_tema(app: &adw::Application, destaque: Rc<Destaque>, caminho: PathBuf) {
+    use gtk::gio;
+    let pasta = caminho.parent().unwrap().to_owned();
+    let arquivo = gio::File::for_path(&caminho);
+    let atual = Cell::new(None);
+    let atualizar = move || {
+        let escuro = match std::fs::read_to_string(&caminho) {
+            Ok(texto) => tema::escuro(&texto),
+            Err(_) if atual.get().is_some() => return,
+            Err(_) => false,
+        };
+        if atual.replace(Some(escuro)) == Some(escuro) {
+            return;
+        }
+        tema::aplicar(escuro);
+        if let Some(tag) = destaque.tabela.lookup("code") {
+            tag.set_background(Some(if escuro { "#414147" } else { "#ececec" }));
+        }
+        if let Some(tag) = destaque.tabela.lookup("link") {
+            tag.set_foreground(Some(if escuro { "#99c1f1" } else { "#1a5fb4" }));
+        }
+        destaque.tema(escuro);
+    };
+    // A IDE substitui o arquivo ao salvar. Observe a pasta para acompanhar as trocas.
+    let _ = std::fs::create_dir_all(&pasta);
+    let monitor = gio::File::for_path(pasta)
+        .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE);
+    atualizar();
+    if let Ok(monitor) = monitor {
+        monitor.connect_changed(move |_, origem, destino, _| {
+            if origem.equal(&arquivo) || destino.is_some_and(|d| d.equal(&arquivo)) {
+                atualizar();
+            }
+        });
+        app.connect_shutdown(move |_| {
+            monitor.cancel();
+        });
+    }
+}
+
 fn install_css() {
     let css = CssProvider::new();
     css.load_from_data(
         r#"
-window {
-    background: #fafafa;
-    color: #222;
-}
 textview.tutorial-body,
 textview.tutorial-body text {
     font-size: 12pt;
-    background: #fafafa;
-    color: #222;
+    background: @view_bg_color;
+    color: @view_fg_color;
 }
 .tutorial-table-row {
-    border-left: 1px solid #c8ccd0;
+    border-left: 1px solid alpha(@view_fg_color, 0.2);
 }
 .tutorial-table-header {
-    border-top: 1px solid #c8ccd0;
+    border-top: 1px solid alpha(@view_fg_color, 0.2);
 }
 .tutorial-table-cell {
     padding: 5px 8px;
-    border-right: 1px solid #c8ccd0;
-    border-bottom: 1px solid #c8ccd0;
-    background: #fff;
+    border-right: 1px solid alpha(@view_fg_color, 0.2);
+    border-bottom: 1px solid alpha(@view_fg_color, 0.2);
+    background: @view_bg_color;
 }
 .tutorial-table-even > .tutorial-table-cell {
-    background: #f6f7f8;
+    background: alpha(@view_fg_color, 0.04);
 }
 .tutorial-table-header > .tutorial-table-cell {
-    background: #e9ecef;
+    background: alpha(@view_fg_color, 0.10);
     font-weight: bold;
 }
         "#,
@@ -577,6 +613,64 @@ textview.tutorial-body text {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn acompanha_substituicoes_de_tema() {
+        if adw::init().is_err() {
+            return;
+        }
+        let app = adw::Application::builder().build();
+        let pasta = std::env::temp_dir().join(format!("expressa-tema-{}", std::process::id()));
+        std::fs::create_dir_all(&pasta).unwrap();
+        let prefs = pasta.join("prefs");
+        std::fs::write(&prefs, "tema=claro").unwrap();
+        let tabela = TextTagTable::new();
+        install_tags(&tabela);
+        let destaque = Rc::new(Destaque::new(tabela.clone()));
+        acompanhar_tema(&app, destaque.clone(), prefs.clone());
+        let buffer = TextBuffer::new(Some(&tabela));
+        buffer.set_text("\"texto\"");
+        destaque.aplicar(&buffer, &[0..7]);
+        let cor = || {
+            buffer
+                .iter_at_offset(1)
+                .tags()
+                .into_iter()
+                .find(TextTagExt::is_foreground_set)
+                .unwrap()
+                .foreground_rgba()
+        };
+        let claro = cor();
+        let manager = adw::StyleManager::default();
+        assert!(!manager.is_dark());
+        let bloco = tabela.lookup(CODE_BLOCK_TAG).unwrap();
+        let esquemas = sourceview5::StyleSchemeManager::new();
+        esquemas.prepend_search_path(concat!(env!("CARGO_MANIFEST_DIR"), "/../ui/res/styles"));
+        let fundo_editor = |id: &str| {
+            let texto = esquemas.scheme(id).unwrap().style("text").unwrap();
+            gdk::RGBA::parse(texto.background().unwrap()).unwrap()
+        };
+        let fundo_claro = fundo_editor("expressa-aula");
+        let fundo_escuro = fundo_editor("expressa-aula-dark");
+        assert_ne!(fundo_claro, fundo_escuro);
+        assert_eq!(bloco.background_rgba(), Some(fundo_claro));
+        for (valor, escuro) in [("escuro", true), ("claro", false)] {
+            let novo = pasta.join("novo");
+            std::fs::write(&novo, format!("tema={valor}")).unwrap();
+            std::fs::rename(novo, &prefs).unwrap();
+            let inicio = std::time::Instant::now();
+            while manager.is_dark() != escuro && inicio.elapsed().as_secs() < 3 {
+                gtk::glib::MainContext::default().iteration(false);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert_eq!(manager.is_dark(), escuro);
+            assert_eq!(cor() != claro, escuro);
+            let esperado = if escuro { fundo_escuro } else { fundo_claro };
+            assert_eq!(bloco.background_rgba(), Some(esperado));
+        }
+        std::fs::remove_file(prefs).unwrap();
+        std::fs::remove_dir(pasta).unwrap();
+    }
+
     use super::*;
 
     #[test]

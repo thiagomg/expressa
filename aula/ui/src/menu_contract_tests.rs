@@ -1,5 +1,4 @@
 //! Contract of the installed menu, independent of how GTK constructs it.
-use super::{fill_projects, populate};
 use crate::gtk_test::{activate_shortcut, dispose, spin_until, ui};
 use crate::*;
 
@@ -21,17 +20,7 @@ fn describe(model: &gio::MenuModel, win: &ApplicationWindow, indent: &str, out: 
             writeln!(out, "---").unwrap();
             describe(&section, win, &format!("{indent}  "), out);
         } else if let Some(submenu) = model.item_link(i, "submenu") {
-            if let Some(name) = attr(model, i, "submenu-action") {
-                let action = win
-                    .lookup_action(name.strip_prefix("win.").unwrap())
-                    .unwrap();
-                assert_eq!(
-                    action.state_type().as_deref(),
-                    Some(glib::VariantTy::BOOLEAN)
-                );
-                assert!(action.parameter_type().is_none());
-                write!(out, " [{name}]").unwrap();
-            }
+            assert!(indent.is_empty(), "unexpected nested menu: {label}");
             out.push('\n');
             describe(&submenu, win, &format!("{indent}  "), out);
         } else {
@@ -46,6 +35,9 @@ fn describe(model: &gio::MenuModel, win: &ApplicationWindow, indent: &str, out: 
                 "{name}"
             );
             write!(out, " {name}").unwrap();
+            if let Some(when) = attr(model, i, "hidden-when") {
+                write!(out, " [{when}]").unwrap();
+            }
             if let Some(value) = target {
                 write!(out, "({})", value.get::<String>().unwrap()).unwrap();
             }
@@ -58,9 +50,18 @@ fn describe(model: &gio::MenuModel, win: &ApplicationWindow, indent: &str, out: 
 }
 
 fn assert_menu(app: &Application, win: &ApplicationWindow, expected: &str) {
-    assert!(win.shows_menubar());
+    assert!(win.is::<adw::ApplicationWindow>());
+    assert!(!win.shows_menubar());
+    let bar: gtk::PopoverMenuBar = gtk_test::control(win.upcast_ref(), "barra_menu");
+    let model = if atalhos::MACOS {
+        assert!(!bar.is_visible());
+        app.menubar().unwrap()
+    } else {
+        assert!(bar.is_visible());
+        bar.menu_model().unwrap()
+    };
     let mut text = String::new();
-    describe(&app.menubar().unwrap(), win, "", &mut text);
+    describe(&model, win, "", &mut text);
     let mut lines = text.lines();
     for (i, line) in expected.lines().enumerate() {
         assert_eq!(lines.next(), Some(line), "menu line {}", i + 1);
@@ -68,68 +69,68 @@ fn assert_menu(app: &Application, win: &ApplicationWindow, expected: &str) {
     assert_eq!(lines.next(), None, "unexpected trailing menu item");
 }
 
-const LOCAL: &str = "_Arquivo
+const MENU: &str = "_Arquivo
   _Novo win.novo <Primary>n
   _Salvar win.salvar <Primary>s
   _Fechar aba win.fechar-aba <Primary>w
-  Local
-    Abrir projeto… win.pasta
-    Projetos recentes win.recentes
-  Remoto
-    Conectar ao servidor… win.servidor
-    Servidores anteriores win.servidores-anteriores
+  Local---
+    _Abrir projeto… win.pasta
+    Projetos _recentes… win.recentes
+  Remoto---
+    _Conectar ao servidor… win.servidor
+    Servidores an_teriores… win.servidores-anteriores
+    Pro_jetos do servidor… win.trocar-projeto [action-disabled]
+    N_ovo projeto… win.novo-projeto-remoto [action-disabled]
+    Sincroni_zação… win.sincronizacao [action-disabled]
   ---
+    _Preferências… win.preferencias <Primary>comma
     Sa_ir win.encerrar <Primary>q
+_Navegar
+  Abrir arquivo do _projeto… win.abrir-rapido <Primary>p
+  _Funções do arquivo… win.funcoes <Primary><Shift>o
+  _Ir para linha win.ir-linha <Primary>g
+  ---
+    _Buscar win.buscar <Primary>f
+    Buscar no pro_jeto win.buscar-projeto <Primary><Shift>f
 _Executar
   _Executar win.executar F5
   _Depurar win.depurar F6
   _Parar win.parar
+  ---
+    Ar_gumentos win.mostrar-argumentos <Shift>F8
 _Depurar
   _Continuar win.continuar F5
   _Próximo win.proximo F10
   E_ntrar win.entrar F11
   Sair da _função win.sair <Shift>F11
-  Pon_to de parada win.ponto F9
-_Ver
-  _Arquivos win.mostrar-arquivos F7
-  Painel _depurar win.mostrar-painel F8
-  Painel _inferior win.mostrar-inferior <Primary>j
-  Ar_gumentos win.mostrar-argumentos <Shift>F8
-  Esconder/restaurar painéis win.alternar-paineis <Primary><Shift>F12
-  _Buscar win.buscar <Primary>f
-  Buscar no pro_jeto win.buscar-projeto <Primary><Shift>f
-  _REPL win.repl
-  Ver código executado win.ver-fonte-executada
-  Abrir arquivo do _projeto… win.abrir-rapido <Primary>p
-  _Funções do arquivo… win.funcoes <Primary><Shift>o
-  _Ir para linha win.ir-linha <Primary>g
   ---
+    Pon_to de parada win.ponto F9
+    Ver código executado win.ver-fonte-executada
+_Ver
+  Painéis---
+    _Arquivos win.mostrar-arquivos F7
+    Painel _depurar win.mostrar-painel F8
+    Painel _inferior win.mostrar-inferior <Primary>j
+    Esconder/restaurar painéis win.alternar-paineis <Primary><Shift>F12
+    _REPL win.repl
+  Fonte---
     Letra _maior win.letra-maior <Primary>equal
     Letra m_enor win.letra-menor <Primary>minus
     _Tamanho normal win.letra-normal <Primary>0
-    ---
-      _Claro win.tema(claro)
-      E_scuro win.tema(escuro)
-  _Preferências… win.preferencias <Primary>comma
 A_juda
   _Tutoriais win.tutoriais
   _Funções nativas win.ajuda F1
   _Atalhos do teclado win.atalhos <Primary>question
+  _Verificar atualizações win.verificar-atualizacoes
 ";
 
 #[test]
-fn installed_menu_tracks_local_and_remote_projects() {
+fn installed_menu_has_flat_sections_and_valid_actions() {
     gtk_test::run(|| {
         let (ui, _dir, app) = ui();
-        let (win, remote, projects) = {
-            let u = ui.borrow();
-            (
-                u.window.clone(),
-                u.remote_menu.clone(),
-                u.projects_menu.clone(),
-            )
-        };
-        let local = LOCAL.replace(
+        let win = ui.borrow().window.clone();
+        win.present();
+        let expected = MENU.replace(
             "<Primary>",
             if atalhos::MACOS {
                 "<Meta>"
@@ -137,29 +138,16 @@ fn installed_menu_tracks_local_and_remote_projects() {
                 "<Control>"
             },
         );
-        assert_menu(&app, &win, &local);
-        // Feed the same connection and refresh results as the server without RPC.
-        populate(&remote, &projects, Some(("http://server", "ana")));
-        fill_projects(&projects, vec!["a".into(), "São João".into()], "São João");
-        let connected = local.replace(
-            "  Remoto\n",
-            "  Remoto
-    Projetos do servidor conectado — http://server — ana [win.projetos-abertos]
-      a win.abrir-projeto-remoto(a)
-      ✓ São João win.abrir-projeto-remoto(São João)
-    Novo projeto… win.novo-projeto-remoto
-    Sincronização… win.sincronizacao
-",
-        );
-        assert_menu(&app, &win, &connected);
-        projetos_menu::rebuild(&ui);
-        assert_menu(&app, &win, &local);
+        assert_menu(&app, &win, &expected);
+        for name in ["trocar-projeto", "novo-projeto-remoto", "sincronizacao"] {
+            assert!(!win.lookup_action(name).unwrap().is_enabled(), "{name}");
+        }
         dispose(&ui);
     });
 }
 
 #[test]
-fn installed_actions_follow_theme_panels_and_debugger() {
+fn installed_actions_follow_panels_and_debugger() {
     gtk_test::run(|| {
         let (ui, _dir, _app) = ui();
         let win = ui.borrow().window.clone();
@@ -174,13 +162,6 @@ fn installed_actions_follow_theme_panels_and_debugger() {
         ] {
             assert!(!win.lookup_action(name).unwrap().is_enabled(), "{name}");
         }
-        let theme = win.lookup_action("tema").unwrap();
-        assert_eq!(theme.state(), Some("claro".to_variant()));
-        for (target, dark) in [("escuro", true), ("claro", false)] {
-            theme.activate(Some(&target.to_variant()));
-            assert_eq!(theme.state(), Some(target.to_variant()));
-            assert_eq!(ui.borrow().prefs.dark, dark);
-        }
         let panels: [(_, gtk::Widget); 4] = {
             let u = ui.borrow();
             [
@@ -192,9 +173,10 @@ fn installed_actions_follow_theme_panels_and_debugger() {
         };
         for (name, widget) in panels {
             let action = win.lookup_action(name).unwrap();
-            assert_eq!(action.state(), Some(true.to_variant()), "{name}");
-            assert!(widget.is_visible(), "{name}");
-            for visible in [false, true] {
+            let initial = name != "mostrar-argumentos";
+            assert_eq!(action.state(), Some(initial.to_variant()), "{name}");
+            assert_eq!(widget.is_visible(), initial, "{name}");
+            for visible in [!initial, initial] {
                 action.activate(None);
                 assert_eq!(action.state(), Some(visible.to_variant()), "{name}");
                 assert_eq!(widget.is_visible(), visible, "{name}");
@@ -216,6 +198,7 @@ fn installed_shortcuts_save_run_debug_step_and_resume() {
         *doc.revision.borrow_mut() = Some(expressa_aula_storage::revision(b"1"));
         let source = "escreva(123)\nescreva(456)\nescreva(789)\n";
         doc.buffer.set_text(source);
+        assert_eq!(ui.borrow().window_title.title(), "● main.lep");
         assert!(doc.is_dirty());
         activate_shortcut(
             &win,
@@ -227,6 +210,7 @@ fn installed_shortcuts_save_run_debug_step_and_resume() {
             Bubble,
         );
         spin_until(|| !doc.is_dirty());
+        assert_eq!(ui.borrow().window_title.title(), "main.lep");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
 
         let idle = || ui.borrow().execucao.execution.availability().is_ok();

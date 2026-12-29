@@ -178,6 +178,7 @@ mod imp {
     #[derive(Default)]
     pub struct EditorView {
         pub(super) cursor_scroll_pending: Cell<bool>,
+        initial_layout_done: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -197,6 +198,20 @@ mod imp {
                 view.set_bottom_margin(padding);
             }
             self.parent_size_allocate(width, height, baseline);
+            // Hidden tabs can receive navigation requests before they have a
+            // viewport. Use the latest cursor once GTK has a real scroll range.
+            if height > 0
+                && !self.initial_layout_done.get()
+                && let Some(a) = view.vadjustment()
+                && a.page_size() > 0.0
+            {
+                self.initial_layout_done.set(true);
+                if view.buffer().cursor_position() == 0 {
+                    a.set_value(a.lower());
+                } else {
+                    reveal_cursor(view.upcast_ref());
+                }
+            }
         }
     }
     impl ViewImpl for EditorView {}
@@ -240,6 +255,33 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Scrollable;
 }
 
+// The extra three lines are editing space. They shouldn't push the first
+// line off screen when the entire buffer fits in the viewport.
+fn text_fits(view: &sourceview5::View, a: &gtk::Adjustment) -> bool {
+    a.page_size() > 0.0 && a.upper() - a.lower() <= a.page_size() + f64::from(view.bottom_margin())
+}
+
+pub(crate) fn reveal_cursor(view: &sourceview5::View) {
+    // The first allocation handles requests made while restoring hidden tabs.
+    if view.height() <= 0 {
+        return;
+    }
+    // Let GTK validate line heights before choosing the alignment.
+    let view = view.downgrade();
+    glib::idle_add_local_full(glib::Priority::LOW, move || {
+        if let Some(view) = view.upgrade()
+            && let Some(a) = view.vadjustment()
+        {
+            let align = !text_fits(&view, &a);
+            if !align {
+                a.set_value(a.lower());
+            }
+            view.scroll_to_mark(&view.buffer().get_insert(), 0.0, align, 0.0, 0.25);
+        }
+        glib::ControlFlow::Break
+    });
+}
+
 impl EditorView {
     pub(crate) fn follow_edits(&self, buffer: &SourceBuffer) {
         let view = self.downgrade();
@@ -269,6 +311,10 @@ impl EditorView {
         let Some(adjustment) = self.vadjustment() else {
             return;
         };
+        if text_fits(self.upcast_ref(), &adjustment) {
+            adjustment.set_value(adjustment.lower());
+            return;
+        }
         let buffer = self.buffer();
         let cursor = buffer.iter_at_mark(&buffer.get_insert());
         let (line_top, line_height) = self.line_yrange(&cursor);
@@ -371,13 +417,15 @@ mod tests {
                     && view.line_yrange(&closing).1 > 0
                     && adjustment.upper() > adjustment.page_size()
             });
+            assert_eq!(view.top_margin(), 8);
             b.place_cursor(&closing);
             let (line_top, line_height) = view.line_yrange(&closing);
             let padding = view.bottom_margin();
             assert!((padding - 3 * line_height).abs() <= 3);
-            adjustment.set_value(f64::from(
-                line_top + line_height - view.visible_rect().height(),
-            ));
+            // The adjustment includes the top margin, unlike buffer coordinates.
+            adjustment.set_value(
+                adjustment.value() + f64::from(line_top + line_height - visible_bottom()),
+            );
             assert_eq!(visible_bottom(), line_top + line_height);
 
             view.emit_by_name::<()>("insert-at-cursor", &[&"\n"]);

@@ -14,7 +14,7 @@ IDE integrada para ser usada por alunos
 
 A compilação requer `glib-compile-resources` no PATH. No Ubuntu, a ferramenta vem em `libglib2.0-dev-bin`. O [build.rs](ui/build.rs) compila o [manifesto](ui/res/aula.gresource.xml) em um único GResource e o Aula o registra uma vez por processo. Ao criar uma interface, folha de estilos ou outro recurso, inclua seu caminho relativo a `aula/ui/res/` no manifesto. O projeto `aula.cmb` serve apenas para edição.
 
-O GtkBuilder carrega as interfaces de `/dev/expressa/aula/ui/`. Cada paleta CSS importa as regras compartilhadas do mesmo diretório. O GtkSourceView lê a gramática incorporada e, a partir da versão 5.16, também os esquemas do editor. Para versões anteriores, incluindo o Ubuntu 24.04, os pacotes mantêm uma cópia de `styles/` em disco.
+O GtkBuilder carrega as interfaces de `/dev/expressa/aula/ui/`. O GtkSourceView lê a gramática incorporada e, a partir da versão 5.16, também os esquemas do editor. Para versões anteriores, incluindo o Ubuntu 24.04, os pacotes mantêm uma cópia de `styles/` em disco.
 
 ## Editar a barra de menus
 
@@ -25,7 +25,7 @@ Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache. O projeto usa GTK 4.10, a ver
 3. Salve o projeto com Ctrl+S. Confira as alterações em `menus.ui` e `aula.cmb` e versione ambos quando modificados. O Cambalache 1.0.3 grava no projeto o SHA-256 do XML.
 4. Na raiz do repositório, rode `cargo run -p expressa-aula --locked` e confira o menu na janela. Recompile depois de salvar para atualizar o XML incorporado ao executável. O Cambalache é opcional para compilar e executar.
 
-Mantenha os IDs `principal` e `remoto`. O submenu Remoto recebe os projetos em tempo de execução. Os atributos `target` selecionam o tema e `accel` indica o atalho exibido. Os comandos e atalhos efetivos ficam em Rust.
+Mantenha o ID `principal`. Em Arquivo, Local e Remoto são seções. O atributo `hidden-when` com valor `action-disabled` oculta os comandos exclusivos de uma conexão ativa. O atributo `accel` indica o atalho exibido. Os comandos e atalhos efetivos ficam em Rust.
 
 Para conferir o menu em uma tela virtual no Linux, execute na raiz do repositório.
 
@@ -49,7 +49,9 @@ Preserve os IDs `janela`, `tema_escuro`, `fonte`, `tamanho`, `previa`, `restaura
 
 ## Editar a janela principal
 
-Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache e selecione [principal.ui](ui/res/ui/principal.ui) → `janela`. As barras de argumentos, busca, execução e status ficam no mesmo arquivo que os divisores e as abas. A busca começa recolhida e a barra de execução começa oculta.
+Abra [aula.cmb](ui/res/ui/aula.cmb) no Cambalache e selecione [principal.ui](ui/res/ui/principal.ui) → `janela`. As barras de argumentos, busca, execução e status ficam no mesmo arquivo que os divisores e as abas. A busca aparece ao pesquisar e a barra de depuração aparece ao depurar. Em perfis novos, a barra de argumentos começa oculta.
+
+O `AdwToastOverlay` chamado `avisos_editor` envolve apenas as abas de documentos. As confirmações de zoom, cópia do caminho e substituição em lote aparecem por dois segundos sobre o editor. Elas preservam o foco, o console e a mensagem da barra de estado. Mantenha avisos que exigem uma ação, como o link de atualização, fora dessa área temporária.
 
 O [carregador](ui/src/app.rs) encontra os controles pelo ID. Ao renomear um controle, atualize também as referências em [main.rs](ui/src/main.rs) e os [testes da janela](ui/src/principal_tests.rs). Alguns espaços ficam vazios na prévia. Ao abrir a janela, o Aula encaixa a árvore de arquivos, os editores, o console, o REPL, os gráficos, a busca no projeto, a ajuda e o depurador.
 
@@ -97,9 +99,11 @@ Abra [aula.cmb](ui/res/ui/aula.cmb) e selecione [seletor.ui](ui/res/ui/seletor.u
 
 ## Editar os estilos
 
-As paletas [clara](ui/res/css/claro.css) e [escura](ui/res/css/escuro.css) definem as mesmas cores simbólicas. Para alterar uma cor, edite a paleta. Para mudar um seletor nos dois temas, edite [base.css](ui/res/css/base.css) ou [componentes.css](ui/res/css/componentes.css). As regras específicas dos componentes vêm por último.
+A libadwaita desenha a janela, os menus e os controles. A Aula aplica o tema claro ou escuro pelo `AdwStyleManager`. O alto contraste segue o ambiente. O arquivo [componentes.css](ui/res/css/componentes.css) contém apenas os estilos da ajuda e a largura mínima das sugestões de código.
 
-O Aula incorpora os arquivos ao compilar. Recompile para ver as mudanças. A família da fonte e o tamanho usado pelo zoom vêm das preferências e têm prioridade sobre essas regras. Para verificar os temas com uma tela virtual, execute `xvfb-run -a cargo test -p expressa-aula --locked app_theme_controls`.
+Para alterar a sintaxe e a seleção do editor, edite os esquemas [claro](ui/res/styles/expressa-aula.xml) e [escuro](ui/res/styles/expressa-aula-dark.xml) do GtkSourceView. A fonte e o tamanho do código vêm das preferências. Recompile para atualizar os recursos incorporados.
+
+Para testar a troca de tema e a restauração das preferências no Linux, execute `xvfb-run -a cargo test -p expressa-aula --locked preferencias_ -- --test-threads=1`. Para repetir com alto contraste, defina `ADW_DEBUG_HIGH_CONTRAST=1` antes do comando.
 
 ## Layout no disco
 
@@ -147,7 +151,7 @@ Nessas máquinas a Aula escolhe sozinha o desenho em software do GTK (`GSK_RENDE
 
 A análise do texto usa um worker só em dual-core, para o editor continuar desenhando enquanto o arquivo é verificado.
 
-O tema claro ou escuro escolhido na Aula usa uma base GTK completa na mesma variante, além das cores do editor. A aparência fica independente do modo claro ou escuro do desktop, inclusive no KDE e no GNOME. A seleção afeta somente a Aula; não altera o tema dos outros aplicativos.
+A escolha de tema claro ou escuro vale apenas para a Aula e independe do modo claro ou escuro do ambiente de trabalho.
 
 ## Operações e responsividade
 
@@ -159,7 +163,9 @@ Leituras de texto aceitam até 8 MiB em projetos locais; o servidor aceita até 
 
 ## Aviso de atualização
 
-A Aula verifica em segundo plano se há uma versão estável mais recente após abrir a janela. Quando encontra uma atualização, aparece um aviso acima da barra inferior com um link para a página de download. O aviso pode ser dispensado, e a edição continua disponível enquanto a consulta está em andamento. Falhas de conexão passam em silêncio.
+A Aula verifica em segundo plano se há uma versão estável mais recente após abrir a janela. Quando encontra uma atualização, aparece um aviso acima da barra inferior com um link para a página de download. Se a consulta automática falhar, a Aula não interrompe a edição.
+
+Use **Ajuda → Verificar atualizações** para repetir a consulta, inclusive após dispensar o aviso. A Aula mostra o link para baixar uma versão mais recente, confirma que a versão instalada está em dia ou informa que não conseguiu verificar.
 
 Para testar com o endpoint local no Linux, execute:
 
@@ -192,13 +198,13 @@ No Windows, o instalador copia os exemplos para `Documentos/Expressa/exemplos` d
 
 Se os exemplos pessoais não forem encontrados, a Aula oferece instalá-los uma única vez por usuário. O aviso inclui os caminhos para copiar a pasta manualmente no futuro, inclusive no Windows. Recusar ou fechar o aviso também registra que a pergunta já foi feita.
 
-**Ajuda → Tutoriais** abre o binário `expressa-tutorial`. A Aula reabre a última pasta e o último arquivo. A barra de baixo mostra `linha:coluna`. **Ver → Ir para linha** (Ctrl+G) salta para um número.
+**Ajuda → Tutoriais** abre o binário `expressa-tutorial`. A Aula reabre a última pasta e o último arquivo. A barra de baixo mostra `linha:coluna`. **Navegar → Ir para linha** (Ctrl+G) salta para um número.
 
-Os comandos ficam no menu do topo (**Arquivo**, **Executar**, **Depurar**, **Ver**, **Ajuda**), cada um com o atalho à direita. **Arquivo → Sair** (Ctrl+Q) fecha o editor (com pergunta se houver alterações). F5 executa a aba atual ou **continua uma depuração pausada**, **F6 inicia a depuração**, F7 mostra/oculta arquivos, F8 o **Painel depurar**, **Ctrl+J** o painel inferior (Saída, Busca, REPL e gráficos acoplados) e **Shift+F8** (ou **Ver → Argumentos**) a linha de argumentos. A visibilidade de Argumentos, Painel depurar e Painel inferior fica salva em `~/.config/expressa-aula/prefs` e é restaurada ao reabrir a IDE. **Ver → Esconder/restaurar painéis** (Ctrl+Shift+F12) esconde esses painéis para dar espaço ao código; repetir restaura a disposição anterior. Se todos já estiverem escondidos, o comando revela todos. Abrir a Busca, o REPL ou executar um programa revela o painel inferior. F9 (ou clique no número da linha) ponto de parada, F10 próximo, F11 entrar, Shift+F11 sair da função, Ctrl+S salva. Enquanto o programa roda, a IDE mostra **Continuar**, **Próximo**, **Entrar**, **Sair da função** e **Parar** (úteis quando a tela gráfica está na frente). O caminho do projeto aparece à direita da barra de baixo. `mostre()` do módulo `cartesiano` abre o painel **Gráficos** (Destacar vira janela irmã e fica assim até Acoplar ou fechar). `mostre()` de `tela_grafica` abre uma janela irmã por `nova()`. Clique e tecla nessa janela voltam em `evento()`. O desenho ocupa o retângulo que o painel ou a janela lhe dão, como o `expressa-grafico`.
+Os comandos ficam no menu do topo (**Arquivo**, **Navegar**, **Executar**, **Depurar**, **Ver**, **Ajuda**), cada um com o atalho à direita. **Arquivo → Sair** (Ctrl+Q) fecha o editor (com pergunta se houver alterações). F5 executa a aba atual ou **continua uma depuração pausada**, **F6 inicia a depuração**, F7 mostra/oculta arquivos, F8 o **Painel depurar**, **Ctrl+J** o painel inferior (Saída, Busca, REPL e gráficos acoplados) e **Shift+F8** (ou **Executar → Argumentos**) a linha de argumentos. A visibilidade de Argumentos, Painel depurar e Painel inferior fica salva em `~/.config/expressa-aula/prefs` e é restaurada ao reabrir a IDE. **Ver → Esconder/restaurar painéis** (Ctrl+Shift+F12) esconde esses painéis para dar espaço ao código; repetir restaura a disposição anterior. Se todos já estiverem escondidos, o comando revela todos. Abrir a Busca, o REPL ou executar um programa revela o painel inferior. F9 (ou clique no número da linha) ponto de parada, F10 próximo, F11 entrar, Shift+F11 sair da função, Ctrl+S salva. Durante uma execução comum, **Parar** aparece no cabeçalho. Durante a depuração, a barra mostra **Continuar**, **Próximo**, **Entrar**, **Sair da função** e **Parar**. O caminho do projeto aparece à direita da barra de baixo. `mostre()` do módulo `cartesiano` abre o painel **Gráficos** (Destacar vira janela irmã e fica assim até Acoplar ou fechar). `mostre()` de `tela_grafica` abre uma janela irmã por `nova()`. Clique e tecla nessa janela voltam em `evento()`. O desenho ocupa o retângulo que o painel ou a janela lhe dão, como o `expressa-grafico`.
 
 No macOS, os comandos principais usam Command (⌘), como ⌘S para salvar e ⌘F para buscar. Use Control+Tab ou ⌘⌥→ para avançar uma aba, Control+Shift+Tab ou ⌘⌥← para voltar e ⌘1 a ⌘9 para selecionar uma aba. ⌘⇧H abre a busca e troca, e Control+Shift+Espaço mostra sugestões de código. **Ajuda → Atalhos do teclado** mostra as combinações da plataforma. Se a fileira superior controla brilho ou volume, use Fn com a tecla de função.
 
-A linha **argumentos** vai para `argumentos[1]…` no programa. **Ver → Argumentos** (Shift+F8) mostra ou oculta essa linha (A− e A+ vão junto; Ctrl+=, Ctrl+- e **Ver → Letra maior/menor** continuam). `escreva_erro` aparece em vermelho. **Parar** encerra Executar e Depurar. Clique na linha `erro: … em arquivo:linha` abre o arquivo na linha. Executar usa o texto de todas as abas abertas, salvas ou não.
+Em perfis novos, abra **Executar → Argumentos** (Shift+F8) para preencher o campo. O primeiro valor fica em `argumentos[0]`. Ocultar o campo mantém os valores nas próximas execuções. Clique em **Argumentos ativos** no cabeçalho para editar ou apagar os valores. `escreva_erro` aparece em vermelho. **Parar** encerra Executar e Depurar. Clique na linha `erro: … em arquivo:linha` abre o arquivo na linha. Executar usa o texto de todas as abas abertas, salvas ou não.
 
 **Abas**: cada arquivo abre na sua aba, com desfazer (Ctrl+Z / Ctrl+Shift+Z) e pontos de parada próprios; `●` marca alterações não salvas. Ctrl+N abre uma aba nova, Ctrl+W fecha. Fechar uma aba, trocar de projeto ou fechar a janela com alterações pergunta se quer salvar.
 
@@ -233,9 +239,9 @@ primeiro projeto, as abas que já estavam abertas continuam abertas para serem s
 
 **Ajuda da linguagem**: **Ajuda → Funções nativas** (ou **F1** fora de um nome) abre uma janela com todas as funções nativas, agrupadas por tema no núcleo (texto, coleção, …) e por `importe` nos módulos. A ficha de cada uma é a mesma de `ajuda("matriz::zeros")`. O filtro casa nome, tema e o resumo (`data` acha `crono::agora` e `formate_data`). **Ctrl+Espaço** mostra sugestões de funções nativas, do arquivo e dos `importe` (escolher `pinte` acrescenta `importe "tela"`); dentro de `importe "` sugere os módulos e os arquivos. **F1** no nome mostra a ficha; dentro de uma chamada também pode mostrar a assinatura e o argumento atual. Erros sob o cursor também aparecem na ajuda de F1. **Esc** fecha as sugestões ou a ficha. Não há balões automáticos ao digitar ou passar o mouse, evitando interrupções e trabalho de análise desnecessário em computadores antigos. **Ctrl+clique** ou **F12** vai para a definição (inclusive em outro arquivo e no próprio `importe`). Erros de sintaxe aparecem sublinhados enquanto digita, com a mensagem na barra de baixo.
 
-**Ver → Preferências** (⌘, no macOS ou Ctrl+, nos demais sistemas) permite escolher uma fonte monoespaçada instalada, ajustar o tamanho e alternar o tema escuro. A prévia, o editor e o console mudam na hora. A Aula salva as alterações automaticamente. **Restaurar fonte e tamanho** volta à fonte padrão do sistema em 11 pt e mantém o tema escolhido.
+**Arquivo → Preferências…** (⌘, no macOS ou Ctrl+, nos demais sistemas) permite escolher uma fonte monoespaçada instalada, ajustar o tamanho e alternar o tema escuro. A prévia, o editor e o console mudam na hora. A Aula salva as alterações automaticamente. **Restaurar fonte e tamanho** volta à fonte padrão do sistema em 11 pt e mantém o tema escolhido.
 
-**Sala de aula**: Ctrl+= / Ctrl+- (ou A+ / A−) aumentam e diminuem a letra, Ctrl+0 volta. **Ver → Claro** ou **Ver → Escuro** pinta a janela inteira (menus, painéis, editor e saída). A escolha fica em `~/.config/expressa-aula/prefs`.
+**Sala de aula**: Ctrl+= / Ctrl+- (ou **Ver → Letra maior** e **Ver → Letra menor**) aumentam e diminuem a letra, Ctrl+0 volta. Em **Arquivo → Preferências…**, a opção **Tema escuro** altera a aparência de menus, painéis, editor e saída. A escolha fica em `~/.config/expressa-aula/prefs`.
 
 Fechar o editor fecha as janelas irmãs (gráficos destacados e Ajuda). O servidor, se estiver no ar, continua. A janela abre maximizada; o código ocupa a maior parte da tela. Em janela estreita os painéis encolhem.
 
@@ -243,16 +249,19 @@ No depurador: a linha atual fica amarela na aba **Execução: arquivo**, uma có
 
 **Parar** fecha essa aba imediatamente e devolve o foco ao editor, enquanto o interpretador termina. Pausas que já estavam na fila não reabrem a visualização. Quando o programa termina normalmente ou encerra após um erro, a aba temporária também fecha. Se você já voltou a editar outra aba, ela continua selecionada.
 
-Erros de **Executar (F5)** permanecem no console e destacam a linha na aba editável quando seu texto corresponde ao código executado. Se houve edições durante a execução, a IDE preserva o cursor e avisa que a posição pertence à versão anterior. **Ver → Ver código executado** abre essa versão somente quando solicitado; ela fica disponível até a próxima execução preparada ou a troca de projeto. Clicar em erros e na pilha após o término também navega para o editor, sem abrir automaticamente uma cópia somente leitura.
+Erros de **Executar (F5)** permanecem no console e destacam a linha na aba editável quando seu texto corresponde ao código executado. Se houve edições durante a execução, a IDE preserva o cursor e avisa que a posição pertence à versão anterior. **Depurar → Ver código executado** abre essa versão somente quando solicitado; ela fica disponível até a próxima execução preparada ou a troca de projeto. Clicar em erros e na pilha após o término também navega para o editor, sem abrir automaticamente uma cópia somente leitura.
 
 Cada execução usa uma fonte fixa e os pontos de parada definidos ao iniciá-la. Editar ou salvar um arquivo durante a execução não altera o programa em andamento: as mudanças, inclusive nos pontos de parada, valem na próxima execução. O editor mostra um aviso quando a fonte foi editada; **Ver fonte em execução** abre a cópia executada, e **Voltar ao editor** retorna à aba editável. F5/F6 na aba de execução inicia a próxima execução usando a versão atual do editor depois que a anterior terminar.
 
 Os pontos de parada acompanham inserções e exclusões de linhas. Ao apagar o texto de um ponto, ele segue a próxima posição sobrevivente (ou o fim do arquivo); desfazer/refazer acompanha essa posição. Pontos que coincidem aparecem uma só vez. Um círculo cinza vazado indica uma linha sem instrução executável, ou uma fonte com erro de sintaxe; esse ponto fica inativo e é informado na saída ao depurar.
 
 
-**Arquivo → Local → Abrir projeto…** escolhe a pasta do projeto neste computador; **Arquivo → Remoto → Conectar ao servidor…** conecta a um servidor (`aula-data/aluno`). O caminho (ou `url — aula-data/aluno`) fica à direita da barra de status.
+O menu **Arquivo** agrupa os comandos de projeto em duas seções.
 
-**Local → Projetos recentes** mostra até dez pastas, com seus caminhos completos. **Remoto → Servidores anteriores** mostra até dez combinações de servidor e aluno; ao reconectar, escolha o projeto na lista (o último usado fica selecionado). No submenu **Remoto**, quando há um projeto remoto ativo, a lista de projetos identifica o servidor e o aluno e marca o projeto atual. Use **Novo projeto…** para criar outro projeto e **Sincronização…** para acompanhar os arquivos locais e remotos.
+- **Local** reúne **Abrir projeto…** para escolher uma pasta e **Projetos recentes…** para voltar a uma das dez últimas pastas usadas.
+- **Remoto** reúne **Conectar ao servidor…** e **Servidores anteriores…**. A Aula lembra até dez combinações de servidor e aluno. Ao reconectar, o último projeto usado fica selecionado.
+
+Com um projeto remoto aberto, **Arquivo → Projetos do servidor…** consulta a lista atual e seleciona o projeto em uso. Use as setas e Enter para abrir outro projeto. **Novo projeto…** abre a mesma janela com o cursor no campo de criação. **Sincronização…** mostra os arquivos locais e remotos. A barra de status identifica a pasta ou o servidor e o aluno.
 
 `leia("Seu nome:")` espera a resposta na própria saída: digite e aperte Enter, como num terminal (o interpretador avisa com `<<<EXPRESSA-LEIA>>>`). Na linha de comando:
 

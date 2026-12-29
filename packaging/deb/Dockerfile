@@ -22,6 +22,7 @@ RUN apt-get update \
         file \
         git \
         gzip \
+        libadwaita-1-dev \
         libgtk-4-dev \
         libgtksourceview-5-dev \
         libx11-dev \

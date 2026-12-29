@@ -197,8 +197,11 @@ pub(crate) fn set_debug_buttons(ui: &UiRc, paused: bool, running: bool) {
     set_action_enabled(&win, "entrar", paused);
     set_action_enabled(&win, "sair", paused);
     set_action_enabled(&win, "parar", running);
-    let barra = &ui.borrow().depuracao.barra_exec;
-    barra.caixa.set_visible(running);
+    let u = ui.borrow();
+    let debug = u.execucao.run.as_ref().is_some_and(|run| run.debug);
+    let barra = &u.depuracao.barra_exec;
+    barra.caixa.set_visible(running && debug);
+    barra.parar_execucao.set_visible(running && !debug);
     barra.estado.set_text(if !running {
         ""
     } else if paused {
@@ -475,7 +478,7 @@ pub(crate) fn highlight_execution_error(
         doc.show_debug_line(line, true);
     } else {
         let message =
-            "o código foi alterado desde esta execução; consulte Ver → Ver código executado";
+            "o código foi alterado desde esta execução; consulte Depurar → Ver código executado";
         set_status(ui, message);
     }
 }

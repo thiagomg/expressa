@@ -17,9 +17,6 @@
     <file>ui/ir-para-linha.ui</file>
     <file>ui/perguntar-linha.ui</file>
     <file>ui/preferencias.ui</file>
-    <file>css/claro.css</file>
-    <file>css/escuro.css</file>
-    <file>css/base.css</file>
     <file>css/componentes.css</file>
     <file>language-specs/expressa.lang</file>
     <file>styles/expressa-aula.xml</file>

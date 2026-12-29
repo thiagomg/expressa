@@ -4,7 +4,6 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use gtk::gio::prelude::*;
-use gtk::glib;
 use gtk::prelude::*;
 use sourceview5::prelude::*;
 
@@ -967,17 +966,24 @@ pub(crate) fn refresh_title(ui: &UiRc) {
     let doc = current_doc(ui);
     let Ok(u) = ui.try_borrow() else { return };
     let projeto = nome_do_projeto(&u);
-    let app_title = crate::APP_TITLE;
-    let title = match &doc {
-        Some(doc) => {
-            let star = if doc.is_dirty() { "● " } else { "" };
-            format!("{star}{} — {projeto} — {app_title}", doc.name())
-        }
-        None if projeto.is_empty() => app_title.to_string(),
-        None => format!("{projeto} — {app_title}"),
-    };
+    let document = doc.map(|doc| {
+        let star = if doc.is_dirty() { "● " } else { "" };
+        format!("{star}{}", doc.name())
+    });
+    u.window_title
+        .set_title(document.as_deref().unwrap_or("Expressa Aula"));
+    u.window_title.set_subtitle(&projeto);
+
+    // Keep the full title available to desktop window switchers.
+    let title = [document.as_deref().unwrap_or_default(), &projeto, APP_TITLE]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" — ");
     u.window.set_title(Some(&title));
-    set_action_enabled(&u.window, "sincronizacao", u.files.is_remote());
+    for action in ["trocar-projeto", "novo-projeto-remoto", "sincronizacao"] {
+        set_action_enabled(&u.window, action, u.files.is_remote());
+    }
 }
 
 pub(crate) fn refresh_diag_label(ui: &UiRc) {
@@ -985,11 +991,8 @@ pub(crate) fn refresh_diag_label(ui: &UiRc) {
     let Ok(u) = ui.try_borrow() else { return };
     match doc.and_then(|d| d.diag.borrow().clone()) {
         Some(d) => {
-            u.diag_label.set_markup(&format!(
-                "<span foreground=\"#e53935\">⚠ linha {}: {}</span>",
-                d.line,
-                glib::markup_escape_text(&d.message)
-            ));
+            u.diag_label
+                .set_text(&format!("⚠ linha {}: {}", d.line, d.message));
         }
         None => u.diag_label.set_text(""),
     }
@@ -1034,51 +1037,31 @@ pub(crate) fn zoom(ui: &UiRc, step: i32) {
     u.prefs.save();
     let size = u.prefs.font_size;
     drop(u);
-    set_status(
+    avisar_editor(
         ui,
-        &crate::atalhos::rotulo(&format!("letra {size}pt (Ctrl+0 volta ao normal)")),
+        &crate::atalhos::rotulo(&format!("Letra de {size} pt (Ctrl+0 volta ao normal)")),
     );
 }
 
 pub(crate) fn theme_scheme(ui: &UiRc) -> (bool, Option<sourceview5::StyleScheme>) {
     let u = ui.borrow();
     let dark = u.prefs.dark;
-    let ids: &[&str] = if dark {
-        &["expressa-aula-dark", "Adwaita-dark", "classic-dark"]
-    } else {
-        &["expressa-aula", "Adwaita", "classic"]
-    };
+    let ids = crate::tema::esquemas(dark);
     (dark, ids.iter().find_map(|id| u.schemes.scheme(id)))
 }
 
 pub(crate) fn apply_theme(ui: &UiRc) {
     let (dark, scheme) = theme_scheme(ui);
-    let win = {
-        let u = ui.borrow();
-        u.theme_css.apply(dark);
-        u.window.clone()
-    };
-    set_action_state_str(&win, "tema", if dark { "escuro" } else { "claro" });
+    crate::tema::aplicar(dark);
     for d in all_docs(ui) {
         d.set_theme(scheme.as_ref(), dark);
     }
     if let Some(viewer) = ui.borrow().execucao.source_viewer.as_ref() {
         viewer.doc.set_theme(scheme.as_ref(), dark);
     }
-    ui.borrow().execucao.console.set_dark(dark);
-}
-
-pub(crate) fn popdown_popovers(widget: &impl IsA<gtk::Widget>) {
-    let widget = widget.as_ref();
-    if let Ok(p) = widget.clone().downcast::<gtk::Popover>() {
-        p.popdown();
-    }
-    let mut child = widget.first_child();
-    while let Some(c) = child {
-        let next = c.next_sibling();
-        popdown_popovers(&c);
-        child = next;
-    }
+    let u = ui.borrow();
+    u.execucao.console.set_dark(dark);
+    u.repl.set_dark(dark);
 }
 
 pub(crate) fn set_dark(ui: &UiRc, dark: bool) {
@@ -1090,8 +1073,6 @@ pub(crate) fn set_dark(ui: &UiRc, dark: bool) {
         u.prefs.dark = dark;
         u.prefs.save();
     }
-    let win = ui.borrow().window.clone();
-    popdown_popovers(&win);
     apply_theme(ui);
 }
 // ── Search (current tab) ───────────────────────────────────────────────────
@@ -1219,13 +1200,12 @@ pub(crate) fn search_replace_all(ui: &UiRc) {
     let Some(d) = current_doc(ui) else { return };
     let repl = ui.borrow().replace_entry.text().to_string();
     match d.search.replace_all(&repl) {
-        Ok(()) => set_status(ui, "substituições feitas"),
+        Ok(()) => avisar_editor(ui, "Substituições feitas"),
         Err(e) => set_status(ui, &format!("substituir: {e}")),
     }
 }
 
 #[test]
-#[cfg(not(target_os = "macos"))] // The GTK test runner uses a worker thread.
 fn option_arrows_navigate_and_select_without_moving_text() {
     crate::gtk_test::run(|| {
         let view = sourceview5::View::new();

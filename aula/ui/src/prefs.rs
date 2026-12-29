@@ -82,7 +82,7 @@ impl Default for Prefs {
             font_size: DEFAULT_FONT,
             dark: false,
             exemplos_perguntados: false,
-            mostrar_argumentos: true,
+            mostrar_argumentos: false,
             mostrar_painel: true,
             mostrar_inferior: true,
             pasta: String::new(),
@@ -94,15 +94,14 @@ impl Default for Prefs {
     }
 }
 
-fn path() -> PathBuf {
-    gtk::glib::user_config_dir()
-        .join("expressa-aula")
-        .join("prefs")
-}
-
 impl Prefs {
     pub fn parse(text: &str) -> Self {
-        let mut p = Self::default();
+        // Profiles written before panel preferences existed showed arguments.
+        let mut p = Self {
+            mostrar_argumentos: !text.trim().is_empty(),
+            dark: crate::tema::escuro(text),
+            ..Self::default()
+        };
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
@@ -114,7 +113,6 @@ impl Prefs {
                         p.font_size = n.clamp(MIN_FONT, MAX_FONT);
                     }
                 }
-                "tema" => p.dark = v.trim() == "escuro",
                 "exemplos_perguntados" => p.exemplos_perguntados = v.trim() == "true",
                 "mostrar_argumentos" | "mostrar_painel" | "mostrar_inferior" => {
                     if let Ok(visible) = v.trim().parse::<bool>() {
@@ -178,7 +176,7 @@ impl Prefs {
     }
 
     pub fn load() -> Self {
-        let target = path();
+        let target = crate::tema::caminho();
         let mut prefs = std::fs::read_to_string(&target)
             .map(|t| Self::parse(&t))
             .unwrap_or_default();
@@ -254,45 +252,30 @@ fn path_for_display_with_home(path: &Path, home: Option<PathBuf>) -> String {
     shown
 }
 
-/// A complete GTK base theme plus Aula's colors. Recoloring the desktop's
-/// theme alone leaves light-only widget details in dark mode (and vice versa).
-/// Load GTK's bundled Adwaita variant directly instead of changing settings:
-/// this also avoids broken external dark-theme resources, notably on Yaru.
+/// Only Aula-specific widgets and the user's code font need application CSS.
 pub struct ThemeCss {
-    base: gtk::CssProvider,
-    colors: gtk::CssProvider,
+    components: gtk::CssProvider,
     font: gtk::CssProvider,
-    display: Option<gtk::gdk::Display>,
+    display: gtk::gdk::Display,
 }
 
 impl ThemeCss {
     pub fn install() -> Self {
-        let base = gtk::CssProvider::new();
-        let colors = gtk::CssProvider::new();
+        crate::recursos::registrar();
+        let display = gtk::gdk::Display::default().expect("GTK display");
+        let components = gtk::CssProvider::new();
+        components.load_from_resource("/dev/expressa/aula/css/componentes.css");
         let font = gtk::CssProvider::new();
-        let display = gtk::gdk::Display::default();
-        if let Some(display) = &display {
+        for provider in [&components, &font] {
             gtk::style_context_add_provider_for_display(
-                display,
-                &base,
-                // Override both theme- and settings-level desktop styles.
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION - 1,
-            );
-            gtk::style_context_add_provider_for_display(
-                display,
-                &colors,
+                &display,
+                provider,
                 gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-            );
-            gtk::style_context_add_provider_for_display(
-                display,
-                &font,
-                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
             );
         }
         Self {
+            components,
             font,
-            base,
-            colors,
             display,
         }
     }
@@ -309,41 +292,12 @@ impl ThemeCss {
             "textview.aula-code {{ {family} font-size: {pt}pt; }}"
         ));
     }
-
-    pub fn apply(&self, dark: bool) {
-        // Available with GTK 4.10, the oldest version supported by Aula.
-        self.base.load_named("Adwaita", dark.then_some("dark"));
-        crate::recursos::registrar();
-        self.colors.load_from_resource(if dark {
-            "/dev/expressa/aula/css/escuro.css"
-        } else {
-            "/dev/expressa/aula/css/claro.css"
-        });
-        set_provider_color_scheme(&self.base, dark);
-        set_provider_color_scheme(&self.colors, dark);
-    }
-}
-
-fn set_provider_color_scheme(provider: &gtk::CssProvider, dark: bool) {
-    use gtk::glib::prelude::*;
-    // GTK 4.20+ also uses this preference for CSS media queries, even when a
-    // named variant was loaded. Discover it at runtime to retain GTK 4.10 support.
-    if let Some(property) = provider.find_property("prefers-color-scheme") {
-        let enum_class = gtk::glib::EnumClass::with_type(property.value_type())
-            .expect("CSS color scheme is an enum");
-        let value = enum_class
-            .to_value_by_nick(if dark { "dark" } else { "light" })
-            .expect("GTK provides dark and light color schemes");
-        provider.set_property_from_value("prefers-color-scheme", &value);
-    }
 }
 
 impl Drop for ThemeCss {
     fn drop(&mut self) {
-        if let Some(display) = &self.display {
-            gtk::style_context_remove_provider_for_display(display, &self.font);
-            gtk::style_context_remove_provider_for_display(display, &self.colors);
-            gtk::style_context_remove_provider_for_display(display, &self.base);
+        for provider in [&self.components, &self.font] {
+            gtk::style_context_remove_provider_for_display(&self.display, provider);
         }
     }
 }
@@ -353,76 +307,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn app_theme_controls_unstyled_widgets_over_light_and_dark_desktop_themes() {
+    fn component_and_font_styles_load_and_are_released() {
         crate::gtk_test::run(|| {
             use gtk::prelude::*;
-            let display = gtk::gdk::Display::default().unwrap();
-            let desktop = gtk::CssProvider::new();
-            gtk::style_context_add_provider_for_display(
-                &display,
-                &desktop,
-                // Override the real session's settings provider so both
-                // simulated desktop variants are actually exercised.
-                gtk::STYLE_PROVIDER_PRIORITY_SETTINGS + 1,
-            );
             let theme = ThemeCss::install();
             let errors = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-            for provider in [&theme.base, &theme.colors, &theme.font] {
+            for provider in [&theme.components, &theme.font] {
                 let errors = errors.clone();
                 provider.connect_parsing_error(move |_, _, error| {
                     errors.borrow_mut().push(error.to_string());
                 });
             }
-            let settings = gtk::Settings::default().unwrap();
-            let original_theme = settings.gtk_theme_name();
-            let original_dark = settings.is_gtk_application_prefer_dark_theme();
-            for desktop_dark in [false, true] {
-                desktop.load_named("Adwaita", desktop_dark.then_some("dark"));
-                set_provider_color_scheme(&desktop, desktop_dark);
-                for app_dark in [true, false, true] {
-                    theme.apply(app_dark);
-                    theme.apply_font(&Prefs::default());
-                    let check = gtk::CheckButton::with_label("Check button");
-                    let window = gtk::Window::new();
-                    window.set_child(Some(&check));
-                    for (name, light, dark) in [
-                        ("view_bg_color", "#fcfcfc", "#1e1e24"),
-                        ("popover_bg_color", "#fcfcfc", "#2a2a32"),
-                        ("theme_selected_fg_color", "#1a1a1a", "#ffffff"),
-                    ] {
-                        let expected = if app_dark { dark } else { light };
-                        assert_eq!(
-                            check.style_context().lookup_color(name).unwrap(),
-                            gtk::gdk::RGBA::parse(expected).unwrap(),
-                            "{name}"
-                        );
-                    }
-                    // Aula's color overrides do not define this color. It must
-                    // come from the selected GTK base, not the desktop variant.
-                    let background = check
-                        .style_context()
-                        .lookup_color("insensitive_bg_color")
-                        .unwrap();
-                    let brightness =
-                        (background.red() + background.green() + background.blue()) / 3.0;
-                    assert_eq!(
-                        brightness < 0.5,
-                        app_dark,
-                        "desktop dark={desktop_dark}, app dark={app_dark}: {background}"
-                    );
-                    window.destroy();
-                }
-            }
+            theme
+                .components
+                .load_from_resource("/dev/expressa/aula/css/componentes.css");
+            theme.apply_font(&Prefs::default());
             assert!(errors.borrow().is_empty(), "{:?}", errors.borrow());
-            assert_eq!(settings.gtk_theme_name(), original_theme);
-            assert_eq!(
-                settings.is_gtk_application_prefer_dark_theme(),
-                original_dark
-            );
-            let providers = [&theme.base, &theme.colors, &theme.font].map(|p| p.downgrade());
+            let providers = [&theme.components, &theme.font].map(|p| p.downgrade());
             drop(theme);
             assert!(providers.iter().all(|p| p.upgrade().is_none()));
-            gtk::style_context_remove_provider_for_display(&display, &desktop);
         });
     }
 
@@ -464,6 +367,7 @@ mod tests {
              recente=lixo\n",
         );
         let expect = Prefs {
+            mostrar_argumentos: true,
             font_family: "JetBrains Mono".into(),
             font_size: 18,
             dark: true,
@@ -536,14 +440,6 @@ mod tests {
             p.zoom(-1);
         }
         assert_eq!(p.font_size, MIN_FONT);
-    }
-
-    #[test]
-    fn palettes_cover_window_and_editor() {
-        assert!(crate::recursos::texto("css/claro.css").contains("#fcfcfc"));
-        assert!(crate::recursos::texto("css/escuro.css").contains("#1e1e24"));
-        assert!(crate::recursos::texto("css/base.css").contains("window, dialog"));
-        assert!(crate::recursos::texto("css/base.css").contains("button:disabled"));
     }
 
     #[test]
